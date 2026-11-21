@@ -10,10 +10,13 @@ ram: 32
 flash: 256
 supported:
   - gpio
+  - hwinfo
   - pinctrl
   - uart
+  - pwm
   - spi
   - vref
   - counter
   - trng
+  - watchdog
 vendor: ti

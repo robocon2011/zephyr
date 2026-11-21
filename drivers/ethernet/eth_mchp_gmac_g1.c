@@ -1033,7 +1033,8 @@ static int eth_mchp_get_config(const struct device *dev, struct net_if *iface __
 	uint32_t val;
 	uint32_t retval = 0;
 	uint32_t chksum_support = ETHERNET_CHECKSUM_SUPPORT_IPV4_HEADER |
-				  ETHERNET_CHECKSUM_SUPPORT_TCP | ETHERNET_CHECKSUM_SUPPORT_UDP;
+				  ETHERNET_CHECKSUM_SUPPORT_IPV4_TCP |
+				  ETHERNET_CHECKSUM_SUPPORT_IPV4_UDP;
 
 	switch (type) {
 	case ETHERNET_CONFIG_TYPE_RX_CHECKSUM_SUPPORT:
@@ -1053,7 +1054,7 @@ static int eth_mchp_get_config(const struct device *dev, struct net_if *iface __
 	return retval;
 }
 
-static const struct ethernet_api eth_mchp_api = {
+static DEVICE_API(ethernet, eth_mchp_api) = {
 	.iface_api.init = eth_mchp_iface_init,
 #if defined(CONFIG_NET_STATISTICS_ETHERNET)
 	.get_stats = eth_mchp_get_stats,

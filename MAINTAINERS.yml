@@ -229,6 +229,7 @@ ADI Platforms:
     - boards/shields/mikroe_accel_click/
     - boards/shields/mikroe_accel22_click/
     - boards/shields/mikroe_adac_click/
+    - boards/shields/mikroe_surface_temp_2_click/
     - boards/shields/pmod_acl/
     - drivers/*/*max*
     - drivers/*/*max*/
@@ -366,12 +367,20 @@ ARM64 arch:
     - kernel
 
 ASPEED Platforms:
-  status: odd fixes
+  status: maintained
+  maintainers:
+    - billy-tsai
   files:
+    - boards/aspeed/
     - soc/aspeed/
     - dts/arm/aspeed/
+    - dts/riscv/aspeed/
+    - dts/bindings/*/aspeed,*
     - drivers/*/*_ast10x0.c
+    - drivers/*/*_ast27xx*.c
+    - drivers/*/*ast2700*.c
     - drivers/*/Kconfig.aspeed
+    - include/zephyr/dt-bindings/*/ast27xx*
   labels:
     - "platform: ASPEED"
 
@@ -397,6 +406,10 @@ Alif Semiconductor Platforms:
     - sudhir-alifsemi
     - AnttiKauppila-AlifSemi
     - VeijoPesonen
+    - danieldegrasse
+    - ehay64
+    - petejohanson-adi
+    - MaureenHelm
   files:
     - boards/alif/
     - drivers/*/*alif*
@@ -616,6 +629,7 @@ Biometrics Drivers:
     - include/zephyr/drivers/biometrics/
     - samples/drivers/biometrics/
     - tests/drivers/biometrics/
+    - tests/drivers/build_all/biometrics/
     - doc/hardware/peripherals/biometrics.rst
   labels:
     - "area: Biometrics"
@@ -736,7 +750,6 @@ Bluetooth HCI:
     - sjanc
     - HoZHel
     - cvinayak
-    - HaavardRei
     - MerinMGeorge
   files:
     - include/zephyr/drivers/bluetooth/
@@ -951,6 +964,7 @@ Bouffalolab Platforms:
     - boards/**/*bflb*
     - boards/**/*bflb*/
     - boards/aithinker/ai_*/
+    - boards/aithinker/aipi_*/
     - boards/doiting/
     - boards/others/bl704l_dvk/
     - boards/thirdreality/
@@ -1518,7 +1532,6 @@ Documentation:
     - carlescufi
   files:
     - AGENTS.md
-    - CLAUDE.md
     - CODE_OF_CONDUCT.md
     - CONTRIBUTING.rst
     - doc/glossary.rst
@@ -1750,9 +1763,7 @@ Documentation Infrastructure:
     - sample.drivers.clock_monitor
 
 "Drivers: Clock control":
-  status: maintained
-  maintainers:
-    - nordic-krch
+  status: odd fixes
   collaborators:
     - danieldegrasse
   files:
@@ -2558,6 +2569,7 @@ Documentation Infrastructure:
   status: odd fixes
   collaborators:
     - ithinuel
+    - TomasGalbickaNXP
   files:
     - include/zephyr/drivers/mbox.h
     - drivers/mbox/
@@ -2712,6 +2724,7 @@ Documentation Infrastructure:
     - yangbolu1991
   files:
     - drivers/ptp_clock/
+    - dts/bindings/ptp_clock/
     - include/zephyr/drivers/ptp_clock.h
     - tests/drivers/ptp_clock/
   labels:
@@ -2822,8 +2835,26 @@ Documentation Infrastructure:
   tests:
     - drivers.regulator
 
+"Drivers: Relay":
+  status: maintained
+  maintainers:
+    - Vec7or
+  files:
+    - doc/hardware/peripherals/relay.rst
+    - drivers/relay/
+    - dts/bindings/relay/
+    - include/zephyr/drivers/relay/
+    - tests/drivers/build_all/relay/
+    - tests/drivers/relay/
+  labels:
+    - "area: Relay"
+  tests:
+    - drivers.relay
+
 "Drivers: Reset":
-  status: odd fixes
+  status: maintained
+  maintainers:
+    - andrei-edward-popa
   files:
     - drivers/reset/
     - include/zephyr/drivers/reset.h
@@ -3046,6 +3077,7 @@ Documentation Infrastructure:
   collaborators:
     - teburd
     - andyross
+    - ZhaoxiangJin
   files:
     - drivers/timer/
     - include/zephyr/drivers/timer/
@@ -3080,6 +3112,7 @@ Documentation Infrastructure:
     - tgorochowik
   collaborators:
     - kgugala
+    - hongquan-prog
   files:
     - drivers/virtio/
     - dts/bindings/virtio/
@@ -3380,6 +3413,17 @@ Ezurio platforms:
   labels:
     - "platform: Ezurio"
 
+Fastbit Platforms:
+  status: maintained
+  maintainers:
+    - kiran-fastbit
+    - shreyas-fastbit
+  files:
+    - boards/fastbit/
+    - dts/bindings/gpio/fastbit,nano-header.yaml
+  labels:
+    - "platform: Fastbit"
+
 Filesystems:
   status: maintained
   maintainers:
@@ -3525,6 +3569,7 @@ Hexagon arch:
   status: maintained
   maintainers:
     - androm3da
+    - malto101
   collaborators:
     - dkalowsk
   files:
@@ -3548,6 +3593,7 @@ IPC:
     - anangl
   collaborators:
     - arnopo
+    - TomasGalbickaNXP
   files:
     - include/zephyr/ipc/
     - samples/subsys/ipc/
@@ -4722,6 +4768,9 @@ NXP Platforms (MPU):
     - tests/arch/arm64/arm64_gicv3_its/boards/imx*.conf
   files-regex:
     - boards/nxp/.*m?imx[^(rt)].*/
+  files-exclude:
+    - drivers/video/imx*
+    - drivers/video/Kconfig.imx*
   labels:
     - "platform: NXP MPU"
     - "platform: NXP"
@@ -5625,6 +5674,17 @@ RX arch:
     - arch
     - kernel
 
+Radxa ROCK 5B Platforms:
+  status: maintained
+  maintainers:
+    - zevorn
+  files:
+    - boards/radxa/rock_5b/
+    - boards/radxa/rock_5b_plus/
+    - boards/radxa/common/rk3588_rock_5b_common.dtsi
+  labels:
+    - "platform: Rockchip"
+
 Random:
   status: maintained
   maintainers:
@@ -6422,6 +6482,7 @@ TI AM13 Platforms:
     - boards/ti/*am13*/
     - dts/arm/ti/am13*/
     - soc/ti/am13*/
+    - soc/ti/mspm_am13/
   labels:
     - "platform: TI AM13"
 
@@ -6436,6 +6497,7 @@ TI K3 Platforms:
     - natto1784
     - Kronosblaster
     - soumya-TI
+    - Sunil-Hegde
   files:
     - boards/ti/*am2*/
     - boards/ti/*am6*/
@@ -6467,8 +6529,10 @@ TI MSPM Platforms:
     - Girinandha-M
     - santhosh-c-c
     - soumya-TI
+    - Sunil-Hegde
   files:
     - soc/ti/mspm/
+    - soc/ti/mspm_am13/
     - boards/ti/*mspm*/
     - dts/arm/ti/mspm*/
     - dts/bindings/*/*mspm0*
@@ -6476,6 +6540,15 @@ TI MSPM Platforms:
     - modules/Kconfig.mspm0
   labels:
     - "platform: TI MSPM"
+
+TI Sensors:
+  status: maintained
+  maintainers:
+    - glneo
+  files:
+    - drivers/sensor/ti/
+  tests:
+    - drivers.sensor
 
 TI SimpleLink Platforms:
   status: maintained
@@ -6959,6 +7032,15 @@ WCH Platforms:
     - dts/bindings/*/wch,*
   labels:
     - "platform: WinChipHead"
+
+Waveshare Platforms:
+  status: maintained
+  maintainers:
+    - hongquan-prog
+  files:
+    - boards/waveshare/
+  labels:
+    - "platform: Waveshare"
 
 West:
   status: maintained
