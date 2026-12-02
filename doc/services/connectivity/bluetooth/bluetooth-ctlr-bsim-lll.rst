@@ -34,9 +34,8 @@ One simulated device is one process, in which the Zephyr image and the hardware 
 together. The models are part of the native simulator runner. The BabbleSim 2G4 Phy is another
 process, which simulates the air for all devices.
 
-Everything above the roles is the code that every LLL runs on. The LLL prepare pipeline, the
-advertising PDU buffers and the checks of a received ``SCAN_REQ`` are common code in
-:zephyr_file:`subsys/bluetooth/controller/ll_sw`, which the LLLs share.
+Everything above the roles is the code that every LLL runs on. The code that the LLLs themselves
+have in common is in :zephyr_file:`subsys/bluetooth/controller/ll_sw/shared/lll`.
 
 Only two interfaces cross from the Zephyr image into the runner:
 

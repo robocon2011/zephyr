@@ -1004,7 +1004,7 @@ static void modem_cellular_delegate_event_ptr(struct modem_cellular_data *data,
 static void modem_cellular_delegate_event(struct modem_cellular_data *data,
 					  enum modem_cellular_event evt)
 {
-	return modem_cellular_delegate_event_ptr(data, evt, NULL);
+	modem_cellular_delegate_event_ptr(data, evt, NULL);
 }
 
 static void modem_cellular_begin_power_off_pulse(struct modem_cellular_data *data)
@@ -3161,6 +3161,12 @@ int cellular_modem_resume_periodic_script(const struct device *dev)
 static const struct cellular_stats *modem_cellular_get_stats(const struct device *dev)
 {
 	struct modem_cellular_data *data = (struct modem_cellular_data *)dev->data;
+
+	/* Receive losses are counted by the modem modules themselves */
+	data->stats.uart_rx_dropped_bytes =
+		modem_backend_uart_get_receive_dropped(&data->uart_backend);
+	data->stats.cmux_frames_dropped = modem_cmux_get_frames_dropped(&data->cmux);
+	data->stats.cmux_rx_dropped_bytes = modem_cmux_get_receive_dropped(&data->cmux);
 
 	return &data->stats;
 }

@@ -8,13 +8,37 @@ zephyr_library_sources(
   "lll/lll_clock.c"
   "lll/lll_radio.c"
   "lll/lll_addr.c"
-  "../lll_prepare_pipeline.c"
+  "../shared/lll/lll_prepare_pipeline.c"
 )
 
 if(CONFIG_BT_BROADCASTER)
   zephyr_library_sources(
     "lll/lll_adv.c"
-    "../lll_adv_pdu.c"
+    "../shared/lll/lll_adv_pdu.c"
+  )
+endif()
+
+if(CONFIG_BT_OBSERVER)
+  zephyr_library_sources(
+    "lll/lll_scan.c"
+  )
+endif()
+
+if(CONFIG_BT_CONN)
+  zephyr_library_sources(
+    "lll/lll_conn.c"
+  )
+endif()
+
+if(CONFIG_BT_PERIPHERAL)
+  zephyr_library_sources(
+    "lll/lll_peripheral.c"
+  )
+endif()
+
+if(CONFIG_BT_CENTRAL)
+  zephyr_library_sources(
+    "lll/lll_central.c"
   )
 endif()
 

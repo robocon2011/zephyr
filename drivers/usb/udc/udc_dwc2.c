@@ -1290,7 +1290,10 @@ static void udc_dwc2_ep_disable(const struct device *dev,
 		/* Endpoint gets disabled in INEPNAKEFF handler */
 	}
 
-	if (wait) {
+	/* The endpoint disable interrupts can only fire when the PHY is
+	 * actively clocked, so there is no point in waiting without the clock.
+	 */
+	if (wait && !dwc2_quirk_is_phy_clk_off(dev)) {
 		uint32_t ret;
 
 		ret = k_event_wait(&priv->ep_disabled, BIT(ep_bit), false, K_MSEC(100));
@@ -3217,7 +3220,7 @@ static const struct udc_api udc_dwc2_api = {
 #define UDC_DWC2_DEVICE_DEFINE(n)						\
 	UDC_DWC2_PINCTRL_DT_INST_DEFINE(n);					\
 										\
-	K_THREAD_STACK_DEFINE(udc_dwc2_stack_##n, CONFIG_UDC_DWC2_STACK_SIZE);	\
+	K_KERNEL_STACK_DEFINE(udc_dwc2_stack_##n, CONFIG_UDC_DWC2_STACK_SIZE);	\
 										\
 	static void udc_dwc2_thread_##n(void *dev, void *arg1, void *arg2)	\
 	{									\
@@ -3232,7 +3235,7 @@ static const struct udc_api udc_dwc2_api = {
 										\
 		k_thread_create(&priv->thread_data,				\
 				udc_dwc2_stack_##n,				\
-				K_THREAD_STACK_SIZEOF(udc_dwc2_stack_##n),	\
+				K_KERNEL_STACK_SIZEOF(udc_dwc2_stack_##n),	\
 				udc_dwc2_thread_##n,				\
 				(void *)dev, NULL, NULL,			\
 				K_PRIO_COOP(CONFIG_UDC_DWC2_THREAD_PRIORITY),	\

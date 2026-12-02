@@ -4,6 +4,9 @@ zephyr_syscall_header(${ZEPHYR_BASE}/include/zephyr/drivers/gpio.h)
 
 zephyr_library()
 
+zephyr_library_include_directories_ifdef(CONFIG_NXP_S32_WKPU
+  ${ZEPHYR_BASE}/drivers/interrupt_controller)
+
 # zephyr-keep-sorted-start
 zephyr_library_include_directories_ifdef(CONFIG_GPIO_NPM10XX ${ZEPHYR_BASE}/drivers/mfd)
 zephyr_library_sources_ifdef(CONFIG_GPIO_AD559X gpio_ad559x.c)
@@ -90,6 +93,7 @@ zephyr_library_sources_ifdef(CONFIG_GPIO_NRFX gpio_nrfx.c)
 zephyr_library_sources_ifdef(CONFIG_GPIO_NUMAKER gpio_numaker.c)
 zephyr_library_sources_ifdef(CONFIG_GPIO_NUMICRO gpio_numicro.c)
 zephyr_library_sources_ifdef(CONFIG_GPIO_NXP_SIUL2 gpio_nxp_siul2.c)
+zephyr_library_sources_ifdef(CONFIG_GPIO_OPENTITAN gpio_opentitan.c)
 zephyr_library_sources_ifdef(CONFIG_GPIO_PCA953X gpio_pca953x.c)
 zephyr_library_sources_ifdef(CONFIG_GPIO_PCA95XX gpio_pca95xx.c)
 zephyr_library_sources_ifdef(CONFIG_GPIO_PCAL64XXA gpio_pcal64xxa.c)

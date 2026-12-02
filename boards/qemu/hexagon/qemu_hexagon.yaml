@@ -21,7 +21,9 @@ testing:
   only_tags:
     - cbprintf
     - cmsis_rtos
+    - coredump
     - heap
+    - hvx
     - introduction
     - log_api
     - log_output

@@ -33,23 +33,41 @@ static int quic_connection_init(struct quic_context *ctx,
 	if (remote_addr == NULL) {
 		/* Server side, find endpoint by local address only */
 		ep = find_local_endpoint(local_addr);
-		if (ep == NULL) {
-			ep = alloc_local_endpoint(ctx, local_addr);
-			if (ep == NULL) {
-				k_mutex_unlock(&endpoints_lock);
-				k_mutex_unlock(&contexts_lock);
-				return -ENOMEM;
-			}
+		if (ep != NULL) {
+			/* A listener is in use while its connections hold it
+			 * as their parent, also after its listening socket
+			 * is closed. It keeps the TLS settings and socket
+			 * options of that socket, and the connections send
+			 * on its UDP socket, so it is not shared or taken
+			 * over.
+			 */
+			NET_DBG("[CO:%p/%d] Listener %p is still in use", ctx,
+				quic_get_by_conn(ctx), ep);
 
-			ep->is_server = true;
-			ctx->listen = ep;
-			ctx->is_listening = true;
+			k_mutex_unlock(&endpoints_lock);
+			k_mutex_unlock(&contexts_lock);
 
-			NET_DBG("[EP:%p/%d] Created new endpoint from %s to %s", ep,
-				quic_get_by_ep(ep), "ANY",
-				net_sprint_addr(local_addr->sa_family,
-						&net_sin(local_addr)->sin_addr));
+			/* Dropped without the locks, see the fail path */
+			quic_endpoint_unref(ep);
+
+			return -EADDRINUSE;
 		}
+
+		ep = alloc_local_endpoint(ctx, local_addr);
+		if (ep == NULL) {
+			k_mutex_unlock(&endpoints_lock);
+			k_mutex_unlock(&contexts_lock);
+			return -ENOMEM;
+		}
+
+		ep->is_server = true;
+		ctx->listen = ep;
+		ctx->is_listening = true;
+
+		NET_DBG("[EP:%p/%d] Created new endpoint from %s to %s", ep,
+			quic_get_by_ep(ep), "ANY",
+			net_sprint_addr(local_addr->sa_family,
+					&net_sin(local_addr)->sin_addr));
 	} else {
 		/* Always allocate a dedicated client endpoint per connection
 		 * context. Orphans from prior failed opens were dropped above.
@@ -80,7 +98,7 @@ static int quic_connection_init(struct quic_context *ctx,
 					&net_sin(remote_addr)->sin_addr));
 	}
 
-	ctx->stream_id_counter = 0ULL;
+	memset(ctx->stream_id_counter, 0, sizeof(ctx->stream_id_counter));
 	ctx->id = connection_ids++;
 
 #if defined(CONFIG_NET_STATISTICS_QUIC)
@@ -225,6 +243,22 @@ static int quic_getsockopt_ctx(void *obj, int level, int optname,
 			}
 
 			*optlen = sizeof(*state);
+			return 0;
+		}
+
+		case ZSOCK_QUIC_SO_PEER_CLOSE: {
+			if (!atomic_test_bit(&ctx->flags, QUIC_CONTEXT_PEER_CLOSED)) {
+				errno = ENOTCONN;
+				return -1;
+			}
+
+			if (*optlen < sizeof(ctx->peer_close)) {
+				errno = ENOBUFS;
+				return -1;
+			}
+
+			memcpy(optval, &ctx->peer_close, sizeof(ctx->peer_close));
+			*optlen = sizeof(ctx->peer_close);
 			return 0;
 		}
 
@@ -426,6 +460,28 @@ static int quic_setsockopt_ctx(void *obj, int level, int optname,
 
 			err = quic_tls_set_session_state(&ep->crypto.tls, optval);
 			break;
+
+		case ZSOCK_QUIC_SO_APPLICATION_CLOSE_CODE: {
+			uint64_t code;
+
+			/* A listening socket has no connection to close */
+			if (ctx->is_listening || optval == NULL || optlen != sizeof(code)) {
+				err = -EINVAL;
+				break;
+			}
+
+			/* The code has to fit a varint (RFC 9000 ch. 16) */
+			memcpy(&code, optval, sizeof(code));
+			if (code > QUIC_VARINT_MAX) {
+				err = -EINVAL;
+				break;
+			}
+
+			ctx->app_close_code = code;
+			atomic_set_bit(&ctx->flags, QUIC_CONTEXT_APP_CLOSE);
+			err = 0;
+			break;
+		}
 
 		case ZSOCK_QUIC_SO_SESSION_TICKET_ENABLE:
 			if (!ep->is_server || optval == NULL || optlen != sizeof(int)) {
@@ -763,7 +819,7 @@ static int quic_conn_poll_update_ctx(struct quic_context *ctx,
 				 * POLLHUP handler, with no SO_ERROR probe needed.
 				 */
 				if (ctx->error_code == 0) {
-					ctx->error_code = -ECONNRESET;
+					ctx->error_code = ECONNRESET;
 				}
 
 				pfd->revents |= ZSOCK_POLLHUP;
@@ -1260,6 +1316,7 @@ int quic_prepare_rejected_early_data_replay(struct quic_endpoint *ep)
 {
 	struct quic_context *ctx = quic_find_context(ep);
 	struct quic_stream *stream, *tmp;
+	int ret = 0;
 
 	if (!IS_ENABLED(CONFIG_QUIC_0RTT)) {
 		return 0;
@@ -1268,6 +1325,10 @@ int quic_prepare_rejected_early_data_replay(struct quic_endpoint *ep)
 	if (ctx == NULL) {
 		return -ENOENT;
 	}
+
+	/* The stream list is changed under streams_lock */
+	k_mutex_lock(&contexts_lock, K_FOREVER);
+	k_mutex_lock(&streams_lock, K_FOREVER);
 
 	SYS_SLIST_FOR_EACH_CONTAINER_SAFE(&ctx->streams, stream, tmp, node) {
 		uint64_t outstanding;
@@ -1284,21 +1345,73 @@ int quic_prepare_rejected_early_data_replay(struct quic_endpoint *ep)
 
 		outstanding = stream->bytes_sent - stream->bytes_acked;
 		if (outstanding > ep->tx_fc.bytes_sent) {
-			return -EOVERFLOW;
+			ret = -EOVERFLOW;
+			break;
 		}
 
 		ep->tx_fc.bytes_sent -= outstanding;
 		stream->bytes_sent = stream->bytes_acked;
 	}
 
+	k_mutex_unlock(&streams_lock);
+	k_mutex_unlock(&contexts_lock);
+
+	return ret;
+}
+
+static int quic_stream_replay_rejected_early_data(struct quic_stream *stream,
+						  struct quic_endpoint *ep)
+{
+	int ret = 0;
+
+	while (stream->bytes_sent < stream->tx_buf.base_offset + stream->tx_buf.len) {
+		ret = quic_stream_replay_pending_data(stream);
+		if (ret == -EAGAIN || ret == -EPIPE) {
+			break;
+		}
+
+		if (ret < 0) {
+			return ret;
+		}
+	}
+
+	/* A reset stream has nothing left to replay and gets no FIN.
+	 * It is skipped, so that it does not hold up the streams after
+	 * it.
+	 */
+	if (ret == -EPIPE) {
+		stream->replay_fin_pending = false;
+		return 0;
+	}
+
+	if (!stream->replay_fin_pending ||
+	    stream->bytes_sent != stream->tx_buf.base_offset + stream->tx_buf.len) {
+		return 0;
+	}
+
+	ret = quic_send_stream_fin(stream, ep);
+	if (ret == -EAGAIN) {
+		return 0;
+	}
+
+	if (ret < 0 && ret != -EPIPE) {
+		return ret;
+	}
+
+	stream->replay_fin_pending = false;
+
 	return 0;
 }
+
+static struct quic_stream *quic_replay_snapshot[ARRAY_SIZE(streams)];
+static K_MUTEX_DEFINE(quic_replay_lock);
 
 int quic_replay_rejected_early_data(struct quic_endpoint *ep)
 {
 	struct quic_context *ctx = quic_find_context(ep);
 	struct quic_stream *stream, *tmp;
-	int ret;
+	size_t count = 0;
+	int ret = 0;
 
 	if (!IS_ENABLED(CONFIG_QUIC_0RTT)) {
 		return 0;
@@ -1308,50 +1421,42 @@ int quic_replay_rejected_early_data(struct quic_endpoint *ep)
 		return -ENOENT;
 	}
 
+	k_mutex_lock(&quic_replay_lock, K_FOREVER);
+
+	/* The stream list is changed under streams_lock, but sending takes
+	 * other locks, so the streams are sent on with the list unlocked.
+	 * Each one is held with a reference meanwhile, so that its slot is
+	 * not reused.
+	 */
+	k_mutex_lock(&contexts_lock, K_FOREVER);
+	k_mutex_lock(&streams_lock, K_FOREVER);
+
 	SYS_SLIST_FOR_EACH_CONTAINER_SAFE(&ctx->streams, stream, tmp, node) {
-		if (stream->ep != ep) {
+		if (count >= ARRAY_SIZE(quic_replay_snapshot)) {
+			break;
+		}
+
+		if (stream->ep != ep || !quic_stream_ref_if_used(stream)) {
 			continue;
 		}
 
-		ret = 0;
-		while (stream->bytes_sent < stream->tx_buf.base_offset + stream->tx_buf.len) {
-			ret = quic_stream_replay_pending_data(stream);
-			if (ret == -EAGAIN || ret == -EPIPE) {
-				break;
-			}
-
-			if (ret < 0) {
-				return ret;
-			}
-		}
-
-		/* A reset stream has nothing left to replay and gets no FIN.
-		 * It is skipped, so that it does not hold up the streams after
-		 * it.
-		 */
-		if (ret == -EPIPE) {
-			stream->replay_fin_pending = false;
-			continue;
-		}
-
-		if (!stream->replay_fin_pending ||
-		    stream->bytes_sent != stream->tx_buf.base_offset + stream->tx_buf.len) {
-			continue;
-		}
-
-		ret = quic_send_stream_fin(stream, ep);
-		if (ret == -EAGAIN) {
-			continue;
-		}
-
-		if (ret < 0 && ret != -EPIPE) {
-			return ret;
-		}
-
-		stream->replay_fin_pending = false;
+		quic_replay_snapshot[count++] = stream;
 	}
 
-	return 0;
+	k_mutex_unlock(&streams_lock);
+	k_mutex_unlock(&contexts_lock);
+
+	for (size_t i = 0; i < count; i++) {
+		if (ret == 0) {
+			ret = quic_stream_replay_rejected_early_data(quic_replay_snapshot[i], ep);
+		}
+
+		(void)quic_stream_unref(quic_replay_snapshot[i]);
+	}
+
+	k_mutex_unlock(&quic_replay_lock);
+
+	return ret;
 }
 
 static ssize_t quic_stream_send(struct quic_stream *stream, const uint8_t *buf,
@@ -1388,6 +1493,16 @@ static ssize_t quic_stream_send(struct quic_stream *stream, const uint8_t *buf,
 		NET_DBG("[ST:%p/%d] No endpoint with crypto context",
 			stream, quic_get_by_stream(stream));
 		return -ENOTCONN;
+	}
+
+	/* A unidirectional stream of the peer has no sending part on our
+	 * side, and the peer would take any STREAM frame on it as a
+	 * connection error (RFC 9000 ch. 19.8).
+	 */
+	if (quic_stream_id_is_receive_only(ep, stream->id)) {
+		NET_DBG("[ST:%p/%d] Stream %" PRIu64 " is receive-only", stream,
+			quic_get_by_stream(stream), stream->id);
+		return -EPIPE;
 	}
 
 	/* Check if the stream is in a state that allows sending */
@@ -1638,6 +1753,16 @@ static int quic_stream_recv(struct quic_stream *stream, uint8_t *buf,
 	}
 
 	k_mutex_lock(&stream->cond.data_available, K_FOREVER);
+
+	/* A unidirectional stream of our own has no receiving part, so
+	 * nothing ever arrives on it. Report the end of the stream at once,
+	 * as for a receiving part that is shut down, instead of waiting until
+	 * the connection is closed.
+	 */
+	if (stream->ep != NULL && quic_stream_id_is_send_only(stream->ep, stream->id)) {
+		ret = 0;
+		goto out;
+	}
 
 	/* Wait for data if buffer is empty */
 	while (rx->head == rx->tail && !rx->fin_received) {
@@ -2287,8 +2412,10 @@ static int quic_stream_close_vmeth(void *obj)
 	 *   - No endpoint (connection already gone)
 	 *   - Stream was reset (RESET_STREAM already sent/received)
 	 *   - FIN was already sent (DATA_SENT or DATA_RECVD)
+	 *   - The stream is receive-only, a unidirectional stream of the peer
 	 */
-	if (ep != NULL && ep->crypto.application.initialized) {
+	if (ep != NULL && ep->crypto.application.initialized &&
+	    !quic_stream_id_is_receive_only(ep, stream->id)) {
 		state = quic_stream_get_state(stream);
 
 		if (state != STATE_RESET_SENT &&
@@ -2347,8 +2474,12 @@ static int quic_stream_shutdown_vmeth(void *obj, int how)
 	/*
 	 * SHUT_WR (or SHUT_RDWR): send a STREAM+FIN to close our sending half.
 	 * RFC 9000 ch. 2.4.
+	 *
+	 * A receive-only stream has no sending half to close, and the peer
+	 * would take a FIN on it as a connection error (ch. 19.8).
 	 */
-	if (how == ZSOCK_SHUT_WR || how == ZSOCK_SHUT_RDWR) {
+	if ((how == ZSOCK_SHUT_WR || how == ZSOCK_SHUT_RDWR) &&
+	    !quic_stream_id_is_receive_only(ep, stream->id)) {
 		int state;
 
 		state = quic_stream_get_state(stream);
@@ -2394,8 +2525,12 @@ static int quic_stream_shutdown_vmeth(void *obj, int how)
 	 *
 	 * Skip if the peer already sent FIN (stream is in SIZE_KNOWN or later),
 	 * all data has already arrived so there is nothing left to stop.
+	 *
+	 * A send-only stream has no receiving half, and the peer would take a
+	 * STOP_SENDING on it as a connection error (ch. 19.5).
 	 */
-	if (how == ZSOCK_SHUT_RD || how == ZSOCK_SHUT_RDWR) {
+	if ((how == ZSOCK_SHUT_RD || how == ZSOCK_SHUT_RDWR) &&
+	    !quic_stream_id_is_send_only(ep, stream->id)) {
 		int state;
 
 		state = quic_stream_get_state(stream);
@@ -2582,7 +2717,9 @@ int quic_connection_close(int sock)
 
 static uint64_t quic_stream_id_get(struct quic_stream *stream)
 {
-	return ((stream->conn->stream_id_counter++) << 2) | (uint64_t)stream->type;
+	uint64_t *counter = quic_stream_id_counter(stream->conn, stream->type);
+
+	return ((*counter)++ << 2) | (uint64_t)stream->type;
 }
 
 int quic_stream_open(int connection_sock,
@@ -2689,6 +2826,33 @@ have_endpoint:
 		} else if (!ep->handshake.completed) {
 			NET_DBG("[EP:%p/%d] Allowing client stream open with 0-RTT armed",
 				ep, quic_get_by_ep(ep));
+		}
+	}
+
+	/* RFC 9000 ch. 4.6: no more streams of a type than the peer allows.
+	 * It raises the limit with a MAX_STREAMS frame; tell it once per
+	 * limit that we are waiting for one.
+	 */
+	if (ep->peer_params.parsed) {
+		bool bidi = direction == QUIC_STREAM_BIDIRECTIONAL;
+		uint64_t limit = bidi ? ep->peer_params.max_streams_bidi
+				      : ep->peer_params.max_streams_uni;
+		uint64_t opened = *quic_stream_id_counter(ctx, direction);
+		uint64_t *blocked_sent = bidi ? &ep->tx_sl.blocked_sent_bidi
+					      : &ep->tx_sl.blocked_sent_uni;
+
+		if (opened >= limit) {
+			NET_DBG("[EP:%p/%d] Peer allows no more than %" PRIu64 " %s streams",
+				ep, quic_get_by_ep(ep), limit, bidi ? "bidi" : "uni");
+
+			if (*blocked_sent != limit) {
+				if (quic_send_streams_blocked(ep, bidi, limit) == 0) {
+					*blocked_sent = limit;
+				}
+			}
+
+			quic_stats_update_stream_open_failed();
+			return -EAGAIN;
 		}
 	}
 

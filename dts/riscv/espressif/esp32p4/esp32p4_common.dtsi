@@ -105,6 +105,7 @@
 			psram0: psram0 {
 				compatible = "espressif,esp32-psram";
 				size = <0x0>;
+				vin-supply = <&ldo2>;
 			};
 		};
 
@@ -626,6 +627,14 @@
 			interrupts = <GPIO_INTR0_SOURCE IRQ_DEFAULT_PRIORITY 0>;
 			interrupt-parent = <&intc>;
 			ngpios = <23>;
+		};
+
+		sdm0: sdm@500e0f00 {
+			compatible = "espressif,esp32-sdm";
+			reg = <0x500e0f00 0x28>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
 		};
 
 		systimer0: systimer@500e2000 {

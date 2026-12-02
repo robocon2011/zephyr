@@ -115,6 +115,7 @@ family:
     socs:
     - name: stm32g431xx
     - name: stm32g441xx
+    - name: stm32g471xx
     - name: stm32g473xx
     - name: stm32g474xx
     - name: stm32g483xx
@@ -316,3 +317,14 @@ family:
     - name: stm32wl30xx
     - name: stm32wl31xx
     - name: stm32wl33xx
+runners:
+  run_once:
+    # With dfu-util, only the last image of a multi-image build leaves DFU mode
+    # (DfuSe 'leave'), so that the other images can be written first.
+    '--reset':
+    - runners:
+      - dfu-util
+      run: last
+      groups:
+      - qualifiers:
+        - stm32.*

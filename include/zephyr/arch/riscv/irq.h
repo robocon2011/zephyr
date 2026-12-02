@@ -37,6 +37,12 @@ extern "C" {
 #define RISCV_EXC_ECALLS  9
 /** Environment Call from M-mode */
 #define RISCV_EXC_ECALLM 11
+/** Instruction page fault */
+#define RISCV_EXC_INST_PAGE_FAULT  12
+/** Load page fault */
+#define RISCV_EXC_LOAD_PAGE_FAULT  13
+/** Store/AMO page fault */
+#define RISCV_EXC_STORE_PAGE_FAULT 15
 
 /* IRQs 0-15 (MCAUSE interrupt=1) */
 
@@ -77,6 +83,18 @@ extern void z_riscv_irq_vector_set(unsigned int irq);
 #else
 #define z_riscv_irq_vector_set(i) /* Nothing */
 #endif /* CONFIG_RISCV_HAS_CLIC */
+
+/**
+ * @brief Log interrupt information on a spurious interrupt
+ *
+ * Called from z_irq_spurious() after the cause has been logged. The default
+ * weak implementation does nothing; interrupt controllers and SoCs override
+ * it to log the interrupt line that caused the spurious interrupt.
+ *
+ * @param cause Exception code from mcause (scause in S-mode), masked with
+ *              CONFIG_RISCV_MCAUSE_EXCEPTION_MASK
+ */
+extern void z_riscv_log_saved_info(unsigned long cause);
 
 #if CONFIG_RISCV_CUSTOM_VECTOR_TABLE_IRQ_LEVEL > 3
 #error "RISCV_CUSTOM_VECTOR_TABLE_IRQ_LEVEL must be 3 or less"

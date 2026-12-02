@@ -350,7 +350,7 @@ static int accept_sco_conn(const bt_addr_t *bdaddr, struct bt_conn *sco_conn)
 
 	net_buf_add_mem(buf, &cp, sizeof(cp));
 
-	err = bt_hci_cmd_send_sync(BT_HCI_OP_ACCEPT_SYNC_CONN_REQ, buf, NULL);
+	err = bt_hci_cmd_send_sync(BT_HCI_OP_ACCEPT_SYNC_CONN_REQ, net_buf_take_plain(&buf), NULL);
 	if (err) {
 		return err;
 	}
@@ -376,7 +376,7 @@ uint8_t bt_esco_conn_req(struct bt_hci_evt_conn_request *evt)
 	sec_err = sco_server_check_security(sco_conn->sco.acl);
 	if (BT_HCI_ERR_SUCCESS != sec_err) {
 		LOG_DBG("Insufficient security %u", sec_err);
-		bt_sco_cleanup(sco_conn);
+		bt_sco_cleanup(bt_conn_take(&sco_conn));
 		return sec_err;
 	}
 
@@ -399,7 +399,7 @@ uint8_t bt_esco_conn_req(struct bt_hci_evt_conn_request *evt)
 			chan->sco = NULL;
 		}
 
-		bt_sco_cleanup(sco_conn);
+		bt_sco_cleanup(bt_conn_take(&sco_conn));
 		return BT_HCI_ERR_UNSPECIFIED;
 	}
 
@@ -443,7 +443,7 @@ static int sco_setup_sync_conn(struct bt_conn *sco_conn)
 
 	net_buf_add_mem(buf, &cp, sizeof(cp));
 
-	err = bt_hci_cmd_send_sync(BT_HCI_OP_SETUP_SYNC_CONN, buf, NULL);
+	err = bt_hci_cmd_send_sync(BT_HCI_OP_SETUP_SYNC_CONN, net_buf_take_plain(&buf), NULL);
 	if (err < 0) {
 		return err;
 	}

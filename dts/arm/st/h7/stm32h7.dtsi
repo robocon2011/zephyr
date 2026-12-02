@@ -979,6 +979,11 @@
 				 <&rcc STM32_SRC_HSI48 USB_SEL(3)>;
 			phys = <&otghs_fs_phy>;
 			status = "disabled";
+
+			otghs_fs_phy: usb-phy {
+				compatible = "usb-nop-xceiv";
+				#phy-cells = <0>;
+			};
 		};
 
 		dcmi: dcmi@48020000 {
@@ -1100,7 +1105,6 @@
 			clocks = <&rcc STM32_CLOCK(AHB3, 16)>,
 				 <&rcc STM32_SRC_PLL1_Q SDMMC_SEL(0)>;
 			resets = <&rctl STM32_RESET(AHB3, 16)>;
-			interrupt-names = "event";
 			interrupts = <49 0>;
 			status = "disabled";
 		};
@@ -1378,11 +1382,6 @@
 				status = "disabled";
 			};
 		};
-	};
-
-	otghs_fs_phy: otghs_fs_phy {
-		compatible = "usb-nop-xceiv";
-		#phy-cells = <0>;
 	};
 
 	die_temp: dietemp {

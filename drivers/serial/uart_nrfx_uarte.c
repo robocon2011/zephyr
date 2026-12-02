@@ -395,6 +395,7 @@ struct uarte_nrfx_config {
 #ifdef CONFIG_UART_USE_RUNTIME_CONFIGURE
 	/* None-zero in case of high speed instances. Baudrate is adjusted by that ratio. */
 	uint32_t clock_freq;
+	uint32_t max_baudrate;
 	bool use_baudrate_formula;
 #else
 #ifdef UARTE_HAS_FRAME_TIMEOUT
@@ -593,6 +594,10 @@ static int baudrate_set(const struct device *dev, uint32_t baudrate)
 	const struct uarte_nrfx_config *config = dev->config;
 	nrf_uarte_baudrate_t nrf_baudrate;
 
+	if (baudrate > config->max_baudrate) {
+		return -ENOTSUP;
+	}
+
 	/* calculated baudrate divisor */
 	if (config->use_baudrate_formula) {
 		nrf_baudrate = UARTE_GET_CUSTOM_BAUDRATE(config->clock_freq, baudrate);
@@ -750,6 +755,30 @@ static bool is_tx_ready(const struct device *dev)
 static int wait_tx_ready(const struct device *dev)
 {
 	unsigned int key;
+	bool isr_mode = k_is_in_isr() || k_is_pre_kernel();
+
+	if (isr_mode) {
+		while (1) {
+			key = irq_lock();
+			if (is_tx_ready(dev)) {
+#if UARTE_ANY_ASYNC
+				struct uarte_nrfx_data *data = dev->data;
+				NRF_UARTE_Type *uarte = get_uarte_instance(dev);
+
+				if (data->async && data->async->tx.len &&
+				    data->async->tx.amount < 0) {
+					data->async->tx.amount = nrf_uarte_tx_amount_get(uarte);
+				}
+#endif
+				break;
+			}
+
+			irq_unlock(key);
+			Z_SPIN_DELAY(3);
+		}
+
+		return key;
+	}
 
 	do {
 		/* wait arbitrary time before back off. */
@@ -2711,30 +2740,11 @@ static int uarte_nrfx_poll_in(const struct device *dev, unsigned char *c)
 static void uarte_nrfx_poll_out(const struct device *dev, unsigned char c)
 {
 	const struct uarte_nrfx_config *config = dev->config;
-	bool isr_mode = k_is_in_isr() || k_is_pre_kernel();
 	struct uarte_nrfx_data *data = dev->data;
 	NRF_UARTE_Type *uarte = get_uarte_instance(dev);
 	unsigned int key;
 
-	if (isr_mode) {
-		while (1) {
-			key = irq_lock();
-			if (is_tx_ready(dev)) {
-#if UARTE_ANY_ASYNC
-				if (data->async && data->async->tx.len &&
-					data->async->tx.amount < 0) {
-					data->async->tx.amount = nrf_uarte_tx_amount_get(uarte);
-				}
-#endif
-				break;
-			}
-
-			irq_unlock(key);
-			Z_SPIN_DELAY(3);
-		}
-	} else {
-		key = wait_tx_ready(dev);
-	}
+	key = wait_tx_ready(dev);
 
 	if (IS_ENABLED(CONFIG_PM_DEVICE_RUNTIME)) {
 		if (!(data->flags & UARTE_FLAG_POLL_OUT)) {
@@ -2753,9 +2763,11 @@ static void uarte_nrfx_poll_out(const struct device *dev, unsigned char c)
 
 	irq_unlock(key);
 
-	if (IS_ENABLED(CONFIG_UART_NRFX_UARTE_NO_IRQ)) {
+	if (IS_ENABLED(CONFIG_UART_NRFX_UARTE_POLL_OUT_WAIT)) {
 		key = wait_tx_ready(dev);
-		if (!IS_ENABLED(UARTE_HAS_ENDTX_STOPTX_SHORT) &&
+
+		if (IS_ENABLED(CONFIG_UART_NRFX_UARTE_NO_IRQ) &&
+		    !IS_ENABLED(UARTE_HAS_ENDTX_STOPTX_SHORT) &&
 		    !(config->flags & UARTE_CFG_FLAG_PPI_ENDTX)) {
 			nrf_uarte_task_trigger(uarte, NRF_UARTE_TASK_STOPTX);
 			nrf_uarte_event_clear(uarte, NRF_UARTE_EVENT_TXSTOPPED);
@@ -2763,14 +2775,17 @@ static void uarte_nrfx_poll_out(const struct device *dev, unsigned char c)
 			}
 		}
 
-		if (IS_ENABLED(CONFIG_PM_DEVICE_RUNTIME)) {
-			if (!(data->flags & UARTE_FLAG_POLL_OUT)) {
-				data->flags &= ~UARTE_FLAG_POLL_OUT;
-				pm_device_runtime_put(dev);
+		if (IS_ENABLED(CONFIG_UART_NRFX_UARTE_NO_IRQ)) {
+			if (IS_ENABLED(CONFIG_PM_DEVICE_RUNTIME)) {
+				if (data->flags & UARTE_FLAG_POLL_OUT) {
+					data->flags &= ~UARTE_FLAG_POLL_OUT;
+					pm_device_runtime_put(dev);
+				}
+			} else if (LOW_POWER_ENABLED(config)) {
+				uarte_disable_locked(dev, UARTE_FLAG_LOW_POWER_TX);
 			}
-		} else if (LOW_POWER_ENABLED(config)) {
-			uarte_disable_locked(dev, UARTE_FLAG_LOW_POWER_TX);
 		}
+
 		irq_unlock(key);
 	}
 }
@@ -2843,8 +2858,8 @@ static void uarte_nrfx_irq_tx_enable(const struct device *dev)
 
 	unsigned int key = irq_lock();
 
-	already_enabled = data->int_driven->tx_irq_enabled;
-	if (!already_enabled) {
+	already_enabled = data->int_driven->tx_irq_enabled || data->int_driven->disable_tx_irq;
+	if (!data->int_driven->tx_irq_enabled) {
 		data->int_driven->disable_tx_irq = false;
 		data->int_driven->tx_irq_enabled = true;
 		nrf_uarte_int_enable(uarte, NRF_UARTE_INT_TXSTOPPED_MASK);
@@ -3542,12 +3557,16 @@ static int uarte_instance_deinit(const struct device *dev)
 		IF_ENABLED(CONFIG_UART_##idx##_INTERRUPT_DRIVEN,	       \
 			    (.int_driven = &uarte##idx##_int_driven,))	       \
 	};								       \
-	COND_CODE_1(CONFIG_UART_USE_RUNTIME_CONFIGURE, (),		       \
+	COND_CODE_1(CONFIG_UART_USE_RUNTIME_CONFIGURE,			       \
+		(BUILD_ASSERT(UARTE_PROP(idx, current_speed) <=		       \
+			      UARTE_PROP(idx, max_speed),		       \
+			      "current-speed exceeds max-speed");),	       \
 		(BUILD_ASSERT(UARTE_GET_BAUDRATE(idx) > 0,		       \
 			      "Unsupported baudrate");))		       \
 	static MAYBE_CONST struct uarte_nrfx_config uarte_##idx##z_config = {  \
 		COND_CODE_1(CONFIG_UART_USE_RUNTIME_CONFIGURE,		       \
 			(.clock_freq = NRF_PERIPH_GET_FREQUENCY(UARTE(idx)),   \
+			.max_baudrate = UARTE_PROP(idx, max_speed),	       \
 			.use_baudrate_formula = !UARTE_PROP(idx, current_speed_is_enum),),\
 		    (IF_ENABLED(UARTE_HAS_FRAME_TIMEOUT,		       \
 			(.baudrate = UARTE_PROP(idx, current_speed),))	       \

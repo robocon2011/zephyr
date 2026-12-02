@@ -9,6 +9,7 @@ toolchain:
 ram: 32
 flash: 256
 supported:
+  - adc
   - gpio
   - hwinfo
   - pinctrl
@@ -19,4 +20,5 @@ supported:
   - counter
   - trng
   - watchdog
+  - rtc
 vendor: ti

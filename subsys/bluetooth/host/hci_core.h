@@ -390,6 +390,8 @@ enum bt_dev_cmd {
 	BT_DEV_CMD_WRITE_CONN_ACCEPT_TIMEOUT,
 	/* Set Controller To Host Flow Control */
 	BT_DEV_CMD_SET_CTL_TO_HOST_FLOW,
+	/* Read Encryption Key Size */
+	BT_DEV_CMD_READ_ENC_KEY_SIZE,
 	/* LE Set Host Channel Classification */
 	BT_DEV_CMD_LE_SET_HOST_CHAN_CLASSIF,
 	/* LE Rand */
@@ -400,6 +402,8 @@ enum bt_dev_cmd {
 	BT_DEV_CMD_LE_SET_PRIVACY_MODE,
 	/* LE Read Buffer Size [v2] */
 	BT_DEV_CMD_LE_READ_BUFFER_SIZE_V2,
+	/* Set Min Encryption Key Size */
+	BT_DEV_CMD_SET_MIN_ENCRYPTION_KEY_SIZE,
 	/* LE Read All Local Supported Features */
 	BT_DEV_CMD_LE_READ_ALL_LOCAL_SUPPORTED_FEATURES,
 	/* LE CS Read Local Supported Capabilities [v2] */
@@ -510,6 +514,11 @@ struct bt_dev {
 
 	/* The RPA timeout value. */
 	uint16_t rpa_timeout;
+
+	/* The RPA timeout rpa_update was last scheduled with. A changed
+	 * rpa_timeout only applies from the next scheduling on.
+	 */
+	uint16_t rpa_update_timeout;
 #endif
 
 	/* Local Name */
@@ -685,6 +694,7 @@ void bt_hci_read_remote_features_complete(struct net_buf *buf);
 void bt_hci_read_remote_ext_features_complete(struct net_buf *buf);
 void bt_hci_role_change(struct net_buf *buf);
 void bt_hci_conn_pkt_type_changed(struct net_buf *buf);
+void bt_hci_max_slots_change(struct net_buf *buf);
 #if defined(CONFIG_BT_POWER_MODE_CONTROL)
 void bt_hci_link_mode_change(struct net_buf *buf);
 #endif /* CONFIG_BT_POWER_MODE_CONTROL */
