@@ -271,6 +271,10 @@ Boards
   connect a higher IRQ with :c:macro:`IRQ_CONNECT()` or :c:func:`irq_connect_dynamic` must set
   :kconfig:option:`CONFIG_NUM_IRQS` explicitly.
 
+* The STM32N6 non-secure address range overlay :file:`st/n6/stm32n657X0_ns.dtsi` is renamed to
+  :file:`st/n6/stm32n6_ns.dtsi`, since it only remaps peripheral and internal RAM ranges that are
+  common to the whole STM32N6 family. Out-of-tree boards including it must update their include.
+
 Device Drivers and Devicetree
 *****************************
 
@@ -342,6 +346,23 @@ Clock control
   ``NXP_MCG_LITE_OUT_CLK``. The ``lircdiv2`` property is no longer supported by
   :dtcompatible:`nxp,kinetis-mcg` and should be removed from existing devicetrees.
 
+* On STM32MP13, the clock controller resolves the rate of the U(S)ART, I2C and SPI kernel clocks
+  from the source in the second entry of their ``clocks`` property instead of from their gate.
+  :file:`dts/arm/st/mp13/stm32mp13.dtsi` provides this entry, set to the RCC reset selection, and
+  the peripheral drivers apply it at initialization, replacing any selection made by a
+  bootloader. Out-of-tree devicetrees that override the ``clocks`` property of these nodes must
+  keep both entries, otherwise :c:func:`clock_control_get_rate` returns ``-ENOTSUP``.
+
+  SPI1 to SPI3 now select ``pll4_p``, so they fail to initialize unless the ``pll4`` node sets
+  ``div-p``. Boards that leave ``pll4_p`` off must select another enabled source, for example:
+
+  .. code-block:: devicetree
+
+     &spi2 {
+             clocks = <&rcc STM32_CLOCK(APB1, 11)>,
+                      <&rcc STM32_SRC_PLL3_Q SPI23_SEL(1)>;
+     };
+
 Comparator
 ==========
 
@@ -373,6 +394,11 @@ Comparator
 
 Display
 =======
+
+* Boards using :dtcompatible:`ilitek,ili9881c` or :dtcompatible:`ilitek,ili9806e`
+  now need to supply the required ``init-seq-name`` property. For existing users of
+  the ili9881c, this should be set to ``"rtkapplcdms02001be"``. For the ili9806e, it
+  should be set to ``"rtkmipilcdb00000be"``.
 
 * The ``enum display_pixel_format`` type has been removed and display pixel formats are now typed
   as ``pixel_format_t``.
@@ -443,6 +469,14 @@ Flash
 * The Espressif flash encryption compatibility option ``CONFIG_ESP_FLASH_ENCRYPTION`` is now
   :kconfig:option:`CONFIG_ESP32_FLASH_ENCRYPTION`, defined by the ESP32 flash driver. The old name
   is kept as a deprecated option and will be removed in a future release.
+
+GPIO
+====
+
+* The Silicon Labs SiWx91x UULP GPIO driver now uses the Zephyr WUC API
+  directly to set GPIO as wakeup source. Applications configuring an interrupt with
+  ``GPIO_INT_WAKEUP`` must enable :kconfig:option:`CONFIG_WUC`,
+  otherwise the interrupt configuration returns ``-ENOTSUP``.
 
 I2S
 ===
@@ -563,6 +597,14 @@ Modem
   :c:func:`cellular_get_registration_status` reports ``CELLULAR_REGISTRATION_NOT_REGISTERED``
   from a modem restart or power-up until the new session reports its status.
 
+* Cellular modem: the ``CONFIG_MODEM_CELLULAR_NEW_BAUDRATE``,
+  ``CONFIG_MODEM_CELLULAR_NEW_BAUDRATE_DELAY`` and ``CONFIG_MODEM_CELLULAR_RESET_POWER_ON_DELAY_MS``
+  options have been removed. The delays are now constants in the vendor configuration
+  (:c:struct:`modem_cellular_vendor_config_common`), and the target baudrate is specified per
+  instance with the ``target-baudrate`` devicetree property. Drivers can use
+  :c:macro:`MODEM_CELLULAR_COMMON_BAUDRATE_CHAT_SCRIPT` to define the standard baudrate script.
+  (:github:`122583`)
+
 OPAMP
 =====
 
@@ -651,6 +693,12 @@ Serial
   removed; the baud rate is now computed from ``clock-frequency`` and ``current-speed``.
   (:github:`114729`)
 
+* The ``CONFIG_UART_SIFIVE_PORT_0``, ``CONFIG_UART_SIFIVE_PORT_1`` and the related
+  ``CONFIG_UART_SIFIVE_PORT_*_RXCNT_IRQ`` and ``CONFIG_UART_SIFIVE_PORT_*_TXCNT_IRQ`` Kconfig
+  options have been removed. The :dtcompatible:`sifive,uart0` driver now instantiates a device for
+  every enabled devicetree node. The TX watermark interrupt fires when the TX FIFO is empty and
+  the RX watermark interrupt fires as soon as the RX FIFO holds a character. (:github:`122450`)
+
 SPI
 ===
 
@@ -669,6 +717,12 @@ SPI
   copied through bounce buffers and sent in chunks of
   :kconfig:option:`CONFIG_SPI_ESP32_DMA_BUF_SIZE` bytes, while 8-bit words keep zero-copy DMA.
   (:github:`127367`)
+
+STM32
+=====
+
+* The attribute macros ``__ccm_data_section``, ``__ccm_data_section`` and ``__ccm_data_section``
+  retained in Zephyr 4.4 for backwards compatibility have been removed. (:github:`101255`)
 
 Timers
 ======

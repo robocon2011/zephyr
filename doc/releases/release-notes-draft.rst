@@ -66,6 +66,13 @@ Libraries / Subsystems
   * PACS exposes the audio locations through :c:func:`bt_pacs_get_location` and
     reports changes to a registered :c:struct:`bt_pacs_cb`.
   * :c:func:`bt_l2cap_server_unregister` removes a registered L2CAP server.
+  * The host can request the lowest ACL frame space on connection establishment, for any
+    combination of the 1M, 2M and Coded PHYs
+    (:kconfig:option:`CONFIG_BT_AUTO_FRAME_SPACE_UPDATE_1M`,
+    :kconfig:option:`CONFIG_BT_AUTO_FRAME_SPACE_UPDATE_2M`,
+    :kconfig:option:`CONFIG_BT_AUTO_FRAME_SPACE_UPDATE_CODED`), selectable per role
+    (:kconfig:option:`CONFIG_BT_AUTO_FRAME_SPACE_UPDATE_CENTRAL`,
+    :kconfig:option:`CONFIG_BT_AUTO_FRAME_SPACE_UPDATE_PERIPHERAL`).
   * :c:member:`bt_gatt_cb.execute_write_ended` tells the application how an Execute
     Write Request ended: whether the client's prepared values were written, cancelled,
     or discarded after a write failed.
@@ -180,6 +187,12 @@ Libraries / Subsystems
     the client then requests no IPv4 address for the time the server gives and raises
     :c:macro:`NET_EVENT_IPV4_DHCP_V6ONLY`. :c:func:`net_dhcpv4_set_ipv6_only_capable` selects
     the interfaces that can run without IPv4.
+  * UDP sockets can send several datagrams with one call with the ``UDP_SEGMENT`` socket option
+    or control message, as on Linux, when the experimental
+    :kconfig:option:`CONFIG_NET_UDP_GSO` is enabled. The stack handles the call once and splits
+    it into datagrams before they are queued for the network driver. A driver that can split
+    such blocks itself declares it with :c:func:`net_if_set_gso_limits`. zperf sends several
+    datagrams per call with the ``-g`` option of ``zperf udp upload``, see :ref:`zperf`.
   * Added the :ref:`STUN <stun_interface>` library, a codec for the messages of
     :rfc:`8489` with the attributes of ICE (:rfc:`8445`): parsing, building,
     MESSAGE-INTEGRITY, FINGERPRINT and the address attributes. A device finds out
@@ -192,6 +205,7 @@ Libraries / Subsystems
     point authentication of the security profiles 1 and 2 of the OCPP 1.6 security
     whitepaper. Their ``AuthorizationKey`` configuration key is not implemented, see
     :ref:`ocpp_basic_auth`.
+  * mDNS: Reverse lookups are now answered.
 
   * Ethernet bridge
 
@@ -334,6 +348,12 @@ Other notable changes
   * ARM Cortex-A/R: with :kconfig:option:`CONFIG_USE_SWITCH`, ISRs run in SYS mode and nested
     interrupts use the interrupt stack, which fixes return address corruption by a nested IRQ
     (:github:`122601`).
+
+* Boards
+
+  * :zephyr:board:`STM32L496G-DISCO <stm32l496g_disco>` supports the 1.54 inch 240x240 ST7789V TFT
+    display, connected over the FMC parallel interface, and its capacitive touch panel. The display
+    accepts RGB565 pixels only; other pixel formats are not supported on this interface yet.
 
 * Bluetooth
 

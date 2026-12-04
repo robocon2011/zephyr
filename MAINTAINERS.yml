@@ -1442,8 +1442,6 @@ Devicetree:
 
 Devicetree Bindings:
   status: odd fixes
-  collaborators:
-    - JarmouniA
   files-regex:
     - ^dts/bindings/.*zephyr.*
   files:
@@ -2633,6 +2631,7 @@ Documentation Infrastructure:
     - zafersn
     - wkhadgar
     - JordanYates
+    - pedrohqr
   files:
     - drivers/modem/
     - tests/drivers/build_all/modem/
@@ -3683,7 +3682,6 @@ Infineon Platforms:
     - sreeramIfx
     - teburd
   collaborators:
-    - mcatee-infineon
     - talih0
     - billwatersiii
     - jsbatch
@@ -3692,7 +3690,6 @@ Infineon Platforms:
     - MerinMGeorge
     - ifx-rmcs
     - parthitce
-    - stites-infineon
     - amartsan
   files:
     - boards/cypress/
@@ -4446,6 +4443,7 @@ Modem:
   collaborators:
     - SeppoTakalo
     - wkhadgar
+    - pedrohqr
   files:
     - subsys/modem/
     - include/zephyr/modem/
@@ -5111,6 +5109,7 @@ Networking:
     - rlubos
   collaborators:
     - SeppoTakalo
+    - pedrohqr
   files:
     - samples/net/lwm2m_client/
     - tests/net/lib/lwm2m/
@@ -6103,6 +6102,7 @@ STM32 Platforms (MPU):
     - erwango
     - arnopo
   collaborators:
+    - eszSTM
     - avolmat-st
     - etienne-lms
     - juickar
@@ -6162,7 +6162,6 @@ Samples:
     - kartben
   collaborators:
     - nashif
-    - JarmouniA
   files:
     - samples/sample_definition_and_criteria.rst
     - samples/
@@ -6346,6 +6345,7 @@ Silabs Platforms:
   collaborators:
     - jerome-pouiller
     - Martinhoff-maker
+    - evkosenk
   files:
     - soc/silabs/
     - boards/silabs/
@@ -6361,7 +6361,8 @@ Silabs Platforms:
   file-groups:
     - name: Silabs IEEE 802.15.4
       collaborators:
-        - db00lean
+        - mitoryu-silabs
+        - sreerajatha94
       files:
         - drivers/ieee802154/
   labels:
@@ -7351,7 +7352,6 @@ West:
     - sreeramIfx
   collaborators:
     - nashif
-    - mcatee-infineon
   files:
     - modules/Kconfig.cypress
   labels:
@@ -7404,14 +7404,12 @@ West:
   collaborators:
     - parthitce
     - talih0
-    - mcatee-infineon
     - billwatersiii
     - jsbatch
     - Peterson-Brett
     - lauracarlesso
     - MerinMGeorge
     - ifx-rmcs
-    - stites-infineon
   files:
     - modules/Kconfig.infineon
     - modules/hal_infineon/
