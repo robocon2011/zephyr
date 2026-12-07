@@ -305,6 +305,20 @@
 			status = "disabled";
 		};
 
+		spi2: spi@40003800 {
+			compatible = "st,stm32h7-spi", "st,stm32-spi-fifo", "st,stm32-spi";
+			/* NOTE: this instance supports I2S mode */
+			reg = <0x40003800 DT_SIZE_K(1)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			interrupts = <63 0>;
+			clocks = <&rcc STM32_CLOCK(APB1, 14)>;
+			fifo-size = <16>;
+			fifo-max-transfer-size = <65535>;
+			st,spi-data-width = "full-4-to-32-bit";
+			status = "disabled";
+		};
+
 		usart2: serial@40004400 {
 			compatible = "st,stm32-usart", "st,stm32-uart";
 			reg = <0x40004400 DT_SIZE_K(1)>;
@@ -362,6 +376,20 @@
 				st,input-filter-level = <NO_FILTER>;
 				status = "disabled";
 			};
+		};
+
+		spi1: spi@40013000 {
+			compatible = "st,stm32h7-spi", "st,stm32-spi-fifo", "st,stm32-spi";
+			/* NOTE: this instance supports I2S mode */
+			reg = <0x40013000 DT_SIZE_K(1)>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			interrupts = <62 0>;
+			clocks = <&rcc STM32_CLOCK(APB2, 12)>;
+			fifo-size = <16>;
+			fifo-max-transfer-size = <65535>;
+			st,spi-data-width = "full-4-to-32-bit";
+			status = "disabled";
 		};
 
 		timers8: timers@40013400 {
@@ -480,7 +508,7 @@
 
 		gpdma1: dma@40020000 {
 			compatible = "st,stm32u5-dma";
-			reg = <0x40020000 DT_SIZE_K(1)>;
+			reg = <0x40020000 DT_SIZE_K(4)>;
 			#dma-cells = <3>;
 			clocks = <&rcc STM32_CLOCK(AHB1, 0)>;
 			dma-requests = <157>;
@@ -489,7 +517,7 @@
 
 		gpdma2: dma@40021000 {
 			compatible = "st,stm32u5-dma";
-			reg = <0x40021000 DT_SIZE_K(1)>;
+			reg = <0x40021000 DT_SIZE_K(4)>;
 			#dma-cells = <3>;
 			clocks = <&rcc STM32_CLOCK(AHB1, 1)>;
 			dma-requests = <157>;
@@ -525,6 +553,30 @@
 			flash@8fff800 {
 				compatible = "st,stm32-nvm-otp";
 				reg = <0x08fff800 DT_SIZE_K(2)>;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					vrefint_otp: vrefint@10 {
+						reg = <0x10 0x2>;
+						#nvmem-cell-cells = <0>;
+						read-only;
+					};
+
+					ts_cal1_otp: ts-cal1@14 {
+						reg = <0x14 0x2>;
+						#nvmem-cell-cells = <0>;
+						read-only;
+					};
+
+					ts_cal2_otp: ts-cal2@18 {
+						reg = <0x18 0x2>;
+						#nvmem-cell-cells = <0>;
+						read-only;
+					};
+				};
 			};
 		};
 
@@ -722,6 +774,35 @@
 				clocks = <&rcc STM32_CLOCK(AHB4, 16)>;
 			};
 		};
+	};
+
+	die_temp: dietemp {
+		compatible = "st,stm32-temp-cal";
+		nvmem-cells = <&ts_cal1_otp>, <&ts_cal2_otp>;
+		nvmem-cell-names = "TS_CAL1", "TS_CAL2";
+		ts-cal1-temp = <30>;
+		ts-cal2-temp = <140>;
+		ts-cal-vrefanalog = <3300>;
+		ts-cal-resolution = <12>;
+		io-channels = <&adc1 16>;
+		status = "disabled";
+	};
+
+	vref: vref {
+		compatible = "st,stm32-vref";
+		nvmem-cells = <&vrefint_otp>;
+		vrefint-cal-mv = <3300>;
+		vrefint-cal-resolution = <12>;
+		/* Channel 18 is also available on ADC2 and ADC3. */
+		io-channels = <&adc1 18>;
+		status = "disabled";
+	};
+
+	vddcore: vddcore {
+		compatible = "st,stm32-vddcore";
+		/* Use channel 10 on ADC2 and ADC3. */
+		io-channels = <&adc1 17>;
+		status = "disabled";
 	};
 
 	sram0: memory@20000000 {

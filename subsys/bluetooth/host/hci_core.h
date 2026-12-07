@@ -25,6 +25,8 @@
 #define LE_CONN_LATENCY		0x0000
 #define LE_CONN_TIMEOUT		0x002a
 
+#define HCI_CMD_TIMEOUT K_SECONDS(10)
+
 #if defined(CONFIG_BT_CLASSIC)
 #define LMP_FEAT_PAGES_COUNT	3
 #else
@@ -544,6 +546,14 @@ extern struct bt_dev bt_dev;
 static inline bool bt_dev_cmd_supported(enum bt_dev_cmd cmd)
 {
 	return atomic_test_bit(bt_dev.supported_commands, cmd);
+}
+
+/* Check if the controller supports LE. Without CONFIG_BT_CLASSIC, hci_init() refuses a
+ * controller that does not, so the check is compiled out.
+ */
+static inline bool bt_dev_le_supported(void)
+{
+	return !IS_ENABLED(CONFIG_BT_CLASSIC) || BT_FEAT_LE(bt_dev.features);
 }
 
 /* Assert that the current thread holds the host lock. k_mutex resets the

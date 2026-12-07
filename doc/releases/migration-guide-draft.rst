@@ -183,6 +183,25 @@ Boards
   ``-b rak3112/esp32s3/appcpu`` working with a warning, but out-of-tree code
   testing ``CONFIG_BOARD_RAK3112`` must switch to ``CONFIG_BOARD_RAK3212``.
 
+* The RAKwireless ``rak11720`` board is renamed to :zephyr:board:`rak11722`. It
+  was named after the WisDuo stamp module it carries rather than the board it
+  describes, which is the RAK11722 WisBlock Core Module. The other carrier for
+  the same module is the new :zephyr:board:`rak11721` Breakout Board.
+  :file:`boards/deprecated.cmake` keeps ``-b rak11720`` working with a warning,
+  but out-of-tree code testing ``CONFIG_BOARD_RAK11720`` must switch to
+  ``CONFIG_BOARD_RAK11722``.
+
+* :zephyr:board:`rak11722` no longer defines ``led0``, ``led1`` or
+  ``mcuboot-led0``. LED1 and LED2 are WisBlock connector pins reaching LEDs on
+  the base board rather than on the module. Applications that relied on the
+  aliases, such as :zephyr:code-sample:`blinky`, need an overlay naming the
+  LEDs of the base board in use.
+
+* On :zephyr:board:`rak11722` the WisBlock I2C1 and SPI buses are no longer
+  enabled by default. They are connector signals with no device on the module,
+  so the shield that uses one enables it. An application that reached ``i2c2``
+  or ``spi0`` without a shield needs an overlay setting their ``status``.
+
 * The Espressif SoC family is renamed from ``espressif_esp32`` to ``espressif``. The
   :kconfig:option:`CONFIG_SOC_FAMILY` string is now ``"espressif"`` and the family option is
   :kconfig:option:`CONFIG_SOC_FAMILY_ESPRESSIF`. ``CONFIG_SOC_FAMILY_ESPRESSIF_ESP32`` is still set
@@ -392,6 +411,26 @@ Comparator
   :zephyr_file:`tests/drivers/comparator/gpio_loopback` test provides an example of the comparator
   API. (:github:`124232`).
 
+DALI
+====
+
+* :dtcompatible:`zephyr,dali-pwm` takes its two counter alarms from a ``counter-alarms`` property
+  with the names ``rx`` and ``tx`` in ``counter-alarm-names``. The ``counter``, ``chan-id-rx`` and
+  ``chan-id-tx`` properties are deprecated. Replace them, and set ``#counter-alarm-cells`` on the
+  counter node:
+
+  .. code-block:: devicetree
+
+     &timer2 {
+         #counter-alarm-cells = <1>;
+     };
+
+     &dali {
+         /* was: counter = <&timer2>; chan-id-rx = <0>; chan-id-tx = <1>; */
+         counter-alarms = <&timer2 0>, <&timer2 1>;
+         counter-alarm-names = "rx", "tx";
+     };
+
 Display
 =======
 
@@ -470,6 +509,28 @@ Flash
   :kconfig:option:`CONFIG_ESP32_FLASH_ENCRYPTION`, defined by the ESP32 flash driver. The old name
   is kept as a deprecated option and will be removed in a future release.
 
+* On STM32U3 SoCs, the ``write-block-size`` of the internal flash
+  (:dtcompatible:`st,stm32-nv-flash`) has been corrected from 16 to 8 bytes, matching the
+  actual double-word programming granularity of the flash. This changes the on-flash layout of:
+
+  * the :ref:`MCUboot <mcuboot>` image trailer, whose alignment and boot magic depend on the write
+    block size.
+  * :ref:`NVS <nvs_api>`, whose physical ATE size is taken from the write block size,
+  * :ref:`FCB <fcb_api>`, which aligns all its elements to the write block size,
+
+  :ref:`ZMS <zms_api>` keeps its on-flash layout because its ATE size is 16 bytes regardless
+  of whether ``write-block-size`` is 8 or 16. However, writes into a sector that was partially
+  filled by an earlier version may fail.
+
+  Firmware that must keep reading data written by an earlier Zephyr version, or run with a
+  bootloader built by one, must restore the previous value in its board DTS:
+
+  .. code-block:: devicetree
+
+     &flash0 {
+             write-block-size = <16>;
+     };
+
 GPIO
 ====
 
@@ -486,6 +547,19 @@ I2S
   :kconfig:option:`CONFIG_I2S_NATIVE_SIM_RX_PATH` and
   :kconfig:option:`CONFIG_I2S_NATIVE_SIM_TX_PATH`, which also accept ALSA devices. Without the
   ALSA backend the old options still provide their default. (:github:`123474`)
+
+* I2S devicetree aliases used by boards, samples and tests now follow the
+  ``i2s-<direction><index>`` pattern (``i2s-tx0``, ``i2s-rx0``, ``i2s-rxtx0``).
+  ``i2s-codec-tx`` and ``i2s-tx`` became ``i2s-tx0``, ``i2s-codec-rx`` and ``i2s-rx`` became
+  ``i2s-rx0``, and ``i2s-node0``/``i2s-node1`` became ``i2s-rxtx0`` for a single full-duplex
+  device or ``i2s-rx0``/``i2s-tx0`` otherwise (separate devices, or one half-duplex device
+  pointed to by both). (:github:`118743`)
+
+* I2S node labels that name a device by its role follow the same pattern: ``i2s_rxtx``,
+  ``i2s_rx`` and ``i2s_tx`` became ``i2s_rxtx0``, ``i2s_rx0`` and ``i2s_tx0`` on
+  :zephyr:board:`native_sim` and :zephyr:board:`frdm_imxrt1152`, and in the I2S echo and
+  USB Audio Class 2 samples. Overlays that reference the old labels must be updated.
+  (:github:`118743`)
 
 Interrupt Controllers
 =====================
@@ -667,6 +741,15 @@ PTP Clock
   parts per billion, and :c:func:`ptp_clock_adjust_by_scaled_ppm` to compute the value of an
   addend register from its nominal value. All in-tree drivers have been converted.
   (:github:`120828`)
+
+* The STM32 HAL PTP clock rate-adjustment bounds now have Kconfig ranges.
+  :kconfig:option:`CONFIG_ETH_STM32_HAL_PTP_CLOCK_ADJ_MIN_PCT` must be between 1 and 99, and
+  :kconfig:option:`CONFIG_ETH_STM32_HAL_PTP_CLOCK_ADJ_MAX_PCT` must be between 100 and 100000,
+  inclusive. The lower bound must be below the nominal rate of 100% so the clock can be slowed down.
+  Update out-of-tree configurations that assign values outside these ranges, or remove the
+  assignments to use the unchanged defaults of 90 and 110, respectively. These constraints
+  apply whenever :kconfig:option:`CONFIG_PTP_CLOCK_STM32_HAL` is enabled, even if
+  :kconfig:option:`CONFIG_PTP_CLOCK_STM32_HAL_OUTPUT` is disabled. (:github:`121471`)
 
 Sensor
 ======
@@ -994,6 +1077,11 @@ Networking
   :c:func:`zsock_poll` call takes a second entry for each listing, which can leave no entry for a
   later descriptor, and the call then fails with ``ENOMEM``.
 
+* When the underlying socket of a TLS or DTLS socket fails, :c:func:`zsock_send` and
+  :c:func:`zsock_recv` now fail with its ``errno``, for example ``ECONNRESET``, ``ENETRESET`` or
+  ``ENETDOWN``, instead of ``ECONNABORTED`` or ``EIO``. Applications that check for
+  ``ECONNABORTED`` or ``EIO`` to detect a broken connection must also handle these errors.
+
 * Network interface driver APIs are now device API classes. Out-of-tree network drivers must define
   their API instances with :c:macro:`DEVICE_API` and use the renamed structs:
 
@@ -1056,6 +1144,18 @@ Networking
   if it fails for all stored networks, instead of ``0`` (or ``-ENOEXEC`` for static credentials).
   Update applications that call this request to handle this error.
 
+* The packet filter rules of ``npf_local_in_recv_rules``
+  (:kconfig:option:`CONFIG_NET_PKT_FILTER_LOCAL_IN_HOOK`) are now applied to received ICMPv4 and
+  ICMPv6 packets too, where they were applied to UDP and TCP packets only. A non-empty rule list
+  drops the packets that none of its rules accepts, so a list that accepts selected UDP or TCP
+  packets only now drops ICMP. This stops IPv6 from working, as neighbor discovery and MLD are
+  ICMPv6 messages. For IPv4, the device no longer answers pings, gets no answer to its own
+  pings and, with :kconfig:option:`CONFIG_NET_IPV4_PMTU_PTB`, no longer learns the path MTU
+  from Destination Unreachable messages. Add rules that accept ICMP to such a list, for example
+  with :c:macro:`NPF_ICMPV4_MATCH` and :c:macro:`NPF_ICMPV6_MATCH`, see
+  :ref:`net_pkt_filter_interface`. A :c:macro:`NPF_LOCAL_IN_MATCH` handler is now called for
+  ICMP packets as well.
+
 Ethernet
 ========
 
@@ -1106,6 +1206,14 @@ WiFi
 
 Other subsystems
 ****************
+
+Modbus
+======
+
+* ``CONFIG_MODBUS_WORKQUEUE`` and ``CONFIG_MODBUS_STACK_SIZE`` have been replaced by
+  :kconfig:option:`CONFIG_MODBUS_DEDICATED_WORKQUEUE` and
+  :kconfig:option:`CONFIG_MODBUS_DEDICATED_WORKQUEUE_STACK_SIZE`, provided by the common dedicated
+  workqueue template. Update application configuration files to use the new options.
 
 Shell
 =====
