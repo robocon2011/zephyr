@@ -81,6 +81,8 @@ Libraries / Subsystems
   * :c:member:`bt_gatt_cb.execute_write_ended` tells the application how an Execute
     Write Request ended: whether the client's prepared values were written, cancelled,
     or discarded after a write failed.
+  * Added experimental support for Decision-Based Advertising Filtering
+    (:kconfig:option:`CONFIG_BT_DECISION_BASED_ADV_FILTERING`), see :c:group:`bt_le_decision`.
   * The ``bt_mcp_media_control_server_`` API controls the local media player and
     replaces the removed ``media_proxy_`` API, see the :ref:`migration guide
     <migration_4.6>`.
@@ -88,6 +90,9 @@ Libraries / Subsystems
     on LE-only Controllers, so one build serves whichever transports the
     Controller supports. The APIs of a transport the Controller does not
     support return ``-ENOTSUP``.
+  * GATT over BR/EDR (:kconfig:option:`CONFIG_BT_ATT_BR`): the GATT client and
+    server work on BR/EDR connections, over an ATT bearer on the ATT PSM. See
+    :ref:`bt_gatt_over_br`.
 
 * Display
 
@@ -109,6 +114,13 @@ Libraries / Subsystems
   * The requested tCAS (clock after START) is configurable through
     :c:member:`i3c_config_controller.tcas_ps` and the ``tcas-ps`` controller
     Devicetree property.
+
+* Interrupts
+
+  * :kconfig:option:`CONFIG_MAX_IRQ_PER_2ND_LEVEL_AGGREGATOR` and
+    :kconfig:option:`CONFIG_MAX_IRQ_PER_3RD_LEVEL_AGGREGATOR` size the 2nd and 3rd level
+    aggregator windows in the software ISR table independently. Both default to
+    :kconfig:option:`CONFIG_MAX_IRQ_PER_AGGREGATOR`.
 
 * Libc
 
@@ -215,6 +227,12 @@ Libraries / Subsystems
     :c:enumerator:`ZSOCK_QUIC_SO_STREAM_PEER_RESET_CODE` socket options. An application
     protocol such as HTTP/3 ends a request or a response this way.
 
+  * New :ref:`multiprotocol HTTP client <http_client_multiprotocol_interface>`
+    (:kconfig:option:`CONFIG_HTTP_CLIENT_MULTIPROTOCOL`), a client API meant to
+    cover HTTP/1.1, HTTP/2 and HTTP/3 over pluggable transports, with any number
+    of requests per connection in a synchronous or an asynchronous mode. HTTP/2
+    over TCP and TLS is supported in this release.
+
   * OCPP: the charge point can authenticate to the central system with HTTP Basic
     authentication (:kconfig:option:`CONFIG_OCPP_BASIC_AUTH`), with the credentials set in the
     new :c:struct:`ocpp_basic_auth` member of :c:struct:`ocpp_cs_info`. This is the charge
@@ -270,6 +288,12 @@ Libraries / Subsystems
     window. The RTO is kept between :kconfig:option:`CONFIG_NET_TCP_MIN_RTO` and
     :kconfig:option:`CONFIG_NET_TCP_MAX_RTO`. The retransmissions, and so the time until an
     unanswered connection fails with ``-ETIMEDOUT``, grow with the RTO of the connection.
+  * TCP can send the payload of a segment from views into its send queue instead of copying it a
+    second time, when :kconfig:option:`CONFIG_NET_TCP_TX_SEGMENT_VIEWS` is enabled. The option
+    is disabled by default. Only interfaces whose driver allows it with
+    :c:func:`net_if_set_tx_sg_frags` use views, at present NXP ENET and loopback. With the option
+    enabled, network drivers and L2 code must not write into the payload of a packet they send,
+    nor pad a frame by adding to the tailroom of its fragments.
   * TCP uses the SACK blocks of the peer when it retransmits (:rfc:`6675`): after a loss it
     resends only the data the peer reports missing, and repairs several losses in one window
     without waiting for the retransmission timer. :kconfig:option:`CONFIG_NET_TCP_SACK` now

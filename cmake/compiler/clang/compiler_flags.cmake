@@ -102,7 +102,6 @@ check_set_compiler_property(APPEND PROPERTY warning_dw_3
 check_set_compiler_property(PROPERTY warning_extended
                             #FIXME: need to fix all of those
                             -Wno-self-assign
-                            -Wno-initializer-overrides
                             -Wno-section
                             -Wno-gnu
 )
@@ -157,7 +156,7 @@ set_compiler_property(PROPERTY security_fortify_run_time)
 check_set_compiler_property(PROPERTY hosted)
 
 # clang flag to save temporary object files
-set_compiler_property(PROPERTY save_temps -save-temps)
+set_compiler_property(PROPERTY save_temps -save-temps=obj)
 
 # clang doesn't handle the -T flag
 set_compiler_property(PROPERTY linker_script -Wl,-T)

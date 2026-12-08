@@ -2058,9 +2058,12 @@ static int do_phy_update(struct bt_conn *conn)
 #if defined(CONFIG_BT_USER_PHY_UPDATE)
 	if (IS_ENABLED(CONFIG_BT_EXT_ADV)) {
 		/* If the current PHYs are already the preferred PHYs, no need to issue
-		 * a PHY update procedure.
+		 * a PHY update procedure. The current PHYs are BT_GAP_LE_PHY_* values,
+		 * so the preferred PHY is converted to the same before comparing.
 		 */
-		if (conn->le.phy.tx_phy == phy && conn->le.phy.rx_phy == phy) {
+		const uint8_t gap_phy = bt_get_phy(phy);
+
+		if (conn->le.phy.tx_phy == gap_phy && conn->le.phy.rx_phy == gap_phy) {
 			return 0;
 		}
 	}
@@ -4396,7 +4399,32 @@ static void create_param_setup(const struct bt_conn_le_create_param *param)
 		bt_dev.create_param.window;
 }
 
+#define CONN_LE_OPT_DECISION_ALL                                                                   \
+	(BT_CONN_LE_OPT_DECISIONS | BT_CONN_LE_OPT_DECISIONS_ONLY |                                \
+	 BT_CONN_LE_OPT_DECISIONS_LIST_ONLY)
+
 #if defined(CONFIG_BT_FILTER_ACCEPT_LIST)
+static int create_auto_decision_check(const struct bt_conn_le_create_param *create_param)
+{
+	const uint32_t decisions = create_param->options & CONN_LE_OPT_DECISION_ALL;
+
+	if (decisions == 0) {
+		return 0;
+	}
+
+	/* Each option selects a different initiator filter policy */
+	if (!IS_ENABLED(CONFIG_BT_DECISION_BASED_ADV_FILTERING) || !IS_POWER_OF_TWO(decisions)) {
+		return -EINVAL;
+	}
+
+	/* Only the extended create connection command has the decision filter policies */
+	if (!BT_DEV_FEAT_LE_EXT_ADV(bt_dev.le.features) || !bt_le_decision_supported()) {
+		return -ENOTSUP;
+	}
+
+	return 0;
+}
+
 int bt_conn_le_create_auto(const struct bt_conn_le_create_param *create_param,
 			   const struct bt_le_conn_param *param)
 {
@@ -4413,6 +4441,11 @@ int bt_conn_le_create_auto(const struct bt_conn_le_create_param *create_param,
 
 	if (!bt_le_conn_params_valid(param)) {
 		return -EINVAL;
+	}
+
+	err = create_auto_decision_check(create_param);
+	if (err) {
+		return err;
 	}
 
 	conn = bt_conn_lookup_state_le(BT_ID_DEFAULT, BT_ADDR_LE_NONE,
@@ -4592,6 +4625,13 @@ int bt_conn_le_create(const bt_addr_le_t *peer, const struct bt_conn_le_create_p
 	err = conn_le_create_common_checks(peer, conn_param);
 	if (err) {
 		return err;
+	}
+
+	/* bt_conn_le_create uses a filter policy that ignores decision PDUs.
+	 * bt_conn_le_create_auto variant must be used.
+	 */
+	if ((create_param->options & CONN_LE_OPT_DECISION_ALL) != 0U) {
+		return -EINVAL;
 	}
 
 	conn = conn_le_create_helper(peer, conn_param);

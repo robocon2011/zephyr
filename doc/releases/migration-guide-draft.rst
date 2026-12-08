@@ -561,6 +561,10 @@ I2S
   USB Audio Class 2 samples. Overlays that reference the old labels must be updated.
   (:github:`118743`)
 
+* The :zephyr:board:`litex_vexriscv` I2S nodes are now ``i2s_rx0: i2s@e000a800`` and
+  ``i2s_tx0: i2s@e000b000``, replacing the ``i2s_rx`` and ``i2s_tx`` node labels and node
+  names. Use the new labels with :c:macro:`DEVICE_DT_GET` instead of the old device names.
+
 Interrupt Controllers
 =====================
 
@@ -1050,6 +1054,16 @@ Networking
   ``ENETUNREACH``, for example by trying the next address or waiting for the interface to be
   configured.
 
+* The Ethernet L2 now calls every handler that is registered with :c:macro:`ETH_NET_L3_REGISTER`
+  for the protocol type of a received frame, until one of them returns ``NET_OK`` or ``NET_DROP``.
+  Only the first handler was called before, also when it returned ``NET_CONTINUE``. Where two
+  handlers are registered for one protocol type, both can now be called for a frame: a handler
+  must return ``NET_CONTINUE`` for the frames it has no use for, and must not rely on being the
+  only one that sees a frame it passes on. The LLDP and gPTP handlers still return ``NET_DROP``
+  for the frames they do not use, so that another handler of one of their protocol types only
+  gets such a frame when it is called before them, which depends on the order the handlers are
+  linked in.
+
 * The native network stack runs its timers and deferred work on a dedicated work queue,
   :kconfig:option:`CONFIG_NET_DEDICATED_WORKQUEUE`, which is enabled by default. Code called from
   that work now runs in the ``net_workq`` thread instead of the system work queue: the DNS resolve
@@ -1155,6 +1169,11 @@ Networking
   with :c:macro:`NPF_ICMPV4_MATCH` and :c:macro:`NPF_ICMPV6_MATCH`, see
   :ref:`net_pkt_filter_interface`. A :c:macro:`NPF_LOCAL_IN_MATCH` handler is now called for
   ICMP packets as well.
+
+* ``CONFIG_HTTP_SERVER_HUFFMAN_DECODE_BUFFER_SIZE`` is deprecated in favor of
+  :kconfig:option:`CONFIG_HTTP_HUFFMAN_DECODE_BUFFER_SIZE`, which is shared by the
+  HTTP server and the multiprotocol HTTP client. A non-zero value of the old
+  option is still used as the default of the new one.
 
 Ethernet
 ========

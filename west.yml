@@ -162,7 +162,7 @@ manifest:
       groups:
         - hal
     - name: hal_atmel
-      revision: 8f95c79f2a80427ef446563cc9addefa959e92a9
+      revision: f2c55d9f698d13e00606ebf9b8835bc214b47ca1
       path: modules/hal/atmel
       groups:
         - hal
@@ -198,7 +198,7 @@ manifest:
       groups:
         - hal
     - name: hal_microchip
-      revision: ec9372007f3c15f5994e0c3e6551c86584973a7c
+      revision: bacd1a72e13e37203c6ed4c1ffb2108f5ae00420
       path: modules/hal/microchip
       groups:
         - hal
@@ -213,7 +213,7 @@ manifest:
       groups:
         - hal
     - name: hal_nxp
-      revision: f613017212dbbeefeafc2b7ea5bbaf18901fea3a
+      revision: 76ba66a66edccd8b15a47ed371bb12625a4e3128
       path: modules/hal/nxp
       groups:
         - hal
@@ -259,7 +259,7 @@ manifest:
       groups:
         - hal
     - name: hal_stm32
-      revision: ba344b95636b154092d139b9ce4640c629c3c05a
+      revision: 5aee29b8a7597b3208e141f6c5b1831a2132e3a6
       path: modules/hal/stm32
       groups:
         - hal
