@@ -41,6 +41,21 @@ Build System
   :kconfig:option:`CONFIG_ROMSTART_DEPRECATED_SET` is set and old behaviour is
   preserved while indicating the deprecation. (:github:`114974`)
 
+* Implicit application ELF loading by the ``armfvp`` emulator is deprecated. For two releases,
+  boards that rely on the fallback will still get ``-a <application ELF>`` and a CMake
+  deprecation warning. To keep loading the ELF after the fallback is removed, add this to
+  :file:`board.cmake`:
+
+  .. code-block:: cmake
+
+     list(APPEND ARMFVP_FLAGS -a "${APPLICATION_BINARY_DIR}/zephyr/${KERNEL_ELF_NAME}")
+
+  Configurations that already pass ``-a`` (for example, to load a merged TF-M image) need
+  no change. The fallback still excludes :kconfig:option:`CONFIG_BUILD_WITH_TFA` and
+  :kconfig:option:`CONFIG_ARMV8_A_NS`. For other configurations that must start without ``-a``,
+  such as boards that load firmware through ``--data`` or a flash loader, add
+  ``set(ARMFVP_SKIP_DEFAULT_ELF ON)`` to :file:`board.cmake`.
+
 Kernel
 ******
 
@@ -294,6 +309,17 @@ Boards
   :file:`st/n6/stm32n6_ns.dtsi`, since it only remaps peripheral and internal RAM ranges that are
   common to the whole STM32N6 family. Out-of-tree boards including it must update their include.
 
+* The following board name aliases, deprecated in v4.4, have been removed. Build for the board
+  target the alias used to redirect to instead:
+
+  * ``esp32s3_devkitm/esp32s3/procpu`` → ``esp32s3_devkitc/esp32s3/procpu``
+  * ``esp32s3_devkitm/esp32s3/appcpu`` → ``esp32s3_devkitc/esp32s3/appcpu``
+  * ``fvp_base_revc_2xaemv8a`` → ``fvp_base_revc_2xaem/v8a``
+  * ``fvp_base_revc_2xaemv8a/fvp_base_revc_2xaemv8a/smp`` → ``fvp_base_revc_2xaem/v8a/smp``
+  * ``fvp_base_revc_2xaemv8a/fvp_base_revc_2xaemv8a/smp/ns`` → ``fvp_base_revc_2xaem/v8a/smp/ns``
+  * ``ubx_evk_iris_w1_fidelex/rw612`` → ``ubx_evk_iris_w1@fidelix/rw612``
+  * ``weact_stm32h5_core`` → ``weact_stm32h562_core``
+
 Device Drivers and Devicetree
 *****************************
 
@@ -539,6 +565,17 @@ GPIO
   ``GPIO_INT_WAKEUP`` must enable :kconfig:option:`CONFIG_WUC`,
   otherwise the interrupt configuration returns ``-ENOTSUP``.
 
+Hardware Information
+====================
+
+* On TI MSPM0, MSPM33C and AM13E SoCs, :c:func:`hwinfo_get_device_id` now returns the 12 bytes
+  of the TRACEID, DEVICEID and USERID factory registers, each in big-endian order, with the
+  per-device TRACEID first. It previously returned a 16-byte structure in which the TRACEID
+  followed the part number. Values derived from the device ID, such as USB serial numbers or
+  MAC addresses, change on these SoCs, and secure storage entries encrypted with
+  :kconfig:option:`CONFIG_SECURE_STORAGE_ITS_TRANSFORM_AEAD_KEY_PROVIDER_DEVICE_ID_HASH` can no
+  longer be read.
+
 I2S
 ===
 
@@ -764,6 +801,16 @@ Sensor
   ``threshold-int-pad`` property. Remove ``CONFIG_IIS328DQ_THRESHOLD`` from application
   configurations.
 
+* :dtcompatible:`bosch,bme680`: :c:enumerator:`SENSOR_CHAN_GAS_RES` is now reported only when the
+  sensor flags the gas measurement as valid and the heater as stable. Otherwise
+  :c:func:`sensor_channel_get` returns ``-ENODATA`` and the decoder omits the channel, so
+  applications must handle a missing gas reading, for example when the heater does not reach
+  its target temperature within the configured heating duration.
+
+* :dtcompatible:`bosch,bme680`: BME688 parts now use the high-range gas measurement, so
+  :c:enumerator:`SENSOR_CHAN_GAS_RES` values on boards with a BME688, such as Thingy:53, differ
+  from earlier releases.
+
 Serial
 ======
 
@@ -811,6 +858,21 @@ STM32
 * The attribute macros ``__ccm_data_section``, ``__ccm_data_section`` and ``__ccm_data_section``
   retained in Zephyr 4.4 for backwards compatibility have been removed. (:github:`101255`)
 
+* STM32N6 :dtcompatible:`st,stm32n6-pwr` driver now allows users to configure the Vcore regulator.
+  Either an external or an internal regulator can be used. The default specified in the SoC DTS
+  is the internal SMPS. Previously, startup configured the internal SMPS for VOS0.
+  It now configures the regulator based on the selected option and the configured system frequency.
+  Users must ensure that the configuration matches the board hardware.
+  Refer to :zephyr_file:`dts/bindings/power/st,stm32n6-pwr.yaml` for detailed information.
+  (:github:`119588`)
+
+* On STM32WBA, the pin controller node now uses the :dtcompatible:`st,stm32wba-pinctrl`
+  compatible, which no longer accepts ``very-high-speed`` as ``slew-rate`` value: the matching
+  ``GPIOx_OSPEED`` setting (``0b11``) is reserved on this series. The pin configurations provided
+  by the STM32 HAL module use ``high-speed``, the maximum available, instead. Boards, overlays and
+  applications that set ``slew-rate = "very-high-speed";`` on an STM32WBA pin must use
+  ``high-speed`` instead. (:github:`127854`)
+
 Timers
 ======
 
@@ -843,6 +905,13 @@ Timers
 * The ``CONFIG_MCUX_OS_TIMER_MIN_DELAY`` Kconfig option has been removed. The NXP OS Timer driver
   now uses the generic system timer core, which keeps the match value at least 16 timer cycles
   ahead of the counter. Remove the option from application and board configurations.
+
+USB
+===
+
+* :c:macro:`HID_KEYBOARD_REPORT_DESC` now requires the maximum supported key usage ID as an
+  argument. Pass ``HID_KEY_MENU`` to preserve the previous report descriptor behavior.
+  (:github:`114344`)
 
 Video
 =====
@@ -1032,6 +1101,10 @@ Bluetooth Mesh
 Networking
 **********
 
+* The :ref:`IEEE 1588 PTP stack <ptp_interface>` now discards messages with a domain number other
+  than the configured value. On networks using a nonzero PTP domain number, set
+  :kconfig:option:`CONFIG_PTP_DOMAIN_NUMBER` to match the network.
+
 * The ``ZFD_IOCTL_POLL_PREPARE``, ``ZFD_IOCTL_POLL_UPDATE``, and
   ``ZFD_IOCTL_POLL_OFFLOAD`` requests have been deprecated. Implement ``poll_prepare``,
   ``poll_update``, and ``poll_offload`` in :c:struct:`fd_op_vtable` instead. Out-of-tree ioctl
@@ -1096,6 +1169,13 @@ Networking
   ``ENETDOWN``, instead of ``ECONNABORTED`` or ``EIO``. Applications that check for
   ``ECONNABORTED`` or ``EIO`` to detect a broken connection must also handle these errors.
 
+* :c:func:`net_mgmt_event_wait` and :c:func:`net_mgmt_event_wait_on_iface` now return a ``NULL``
+  info pointer and a zero info length unless :kconfig:option:`CONFIG_NET_MGMT_EVENT_DIRECT` is
+  enabled. The pointer they returned before pointed to the queued copy of the event, which can be
+  reused for later events before the waiting thread runs. Applications that need the event
+  information must read it in an event callback registered with
+  :c:func:`net_mgmt_add_event_callback`.
+
 * Network interface driver APIs are now device API classes. Out-of-tree network drivers must define
   their API instances with :c:macro:`DEVICE_API` and use the renamed structs:
 
@@ -1159,16 +1239,18 @@ Networking
   Update applications that call this request to handle this error.
 
 * The packet filter rules of ``npf_local_in_recv_rules``
-  (:kconfig:option:`CONFIG_NET_PKT_FILTER_LOCAL_IN_HOOK`) are now applied to received ICMPv4 and
-  ICMPv6 packets too, where they were applied to UDP and TCP packets only. A non-empty rule list
-  drops the packets that none of its rules accepts, so a list that accepts selected UDP or TCP
-  packets only now drops ICMP. This stops IPv6 from working, as neighbor discovery and MLD are
-  ICMPv6 messages. For IPv4, the device no longer answers pings, gets no answer to its own
-  pings and, with :kconfig:option:`CONFIG_NET_IPV4_PMTU_PTB`, no longer learns the path MTU
-  from Destination Unreachable messages. Add rules that accept ICMP to such a list, for example
-  with :c:macro:`NPF_ICMPV4_MATCH` and :c:macro:`NPF_ICMPV6_MATCH`, see
+  (:kconfig:option:`CONFIG_NET_PKT_FILTER_LOCAL_IN_HOOK`) are now applied to received ICMPv4,
+  ICMPv6 and IGMP packets too, where they were applied to UDP and TCP packets only. A non-empty
+  rule list drops the packets that none of its rules accepts, so a list that accepts selected UDP
+  or TCP packets only now drops ICMP and IGMP. This stops IPv6 from working, as neighbor
+  discovery and MLD are ICMPv6 messages. For IPv4, the device no longer answers pings, gets no
+  answer to its own pings and, with :kconfig:option:`CONFIG_NET_IPV4_PMTU_PTB`, no longer learns
+  the path MTU from Destination Unreachable messages. It no longer answers IGMP membership
+  queries either, so that a router or a switch with IGMP snooping stops forwarding the multicast
+  groups it has joined. Add rules that accept ICMP and IGMP to such a list, for example with
+  :c:macro:`NPF_ICMPV4_MATCH`, :c:macro:`NPF_ICMPV6_MATCH` and :c:macro:`NPF_IGMP_MATCH`, see
   :ref:`net_pkt_filter_interface`. A :c:macro:`NPF_LOCAL_IN_MATCH` handler is now called for
-  ICMP packets as well.
+  ICMP and IGMP packets as well.
 
 * ``CONFIG_HTTP_SERVER_HUFFMAN_DECODE_BUFFER_SIZE`` is deprecated in favor of
   :kconfig:option:`CONFIG_HTTP_HUFFMAN_DECODE_BUFFER_SIZE`, which is shared by the

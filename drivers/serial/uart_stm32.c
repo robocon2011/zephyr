@@ -352,14 +352,30 @@ static inline int uart_stm32_set_baudrate(const struct device *dev, uint32_t bau
 #endif
 							       baud_rate);
 		/* BRR holds USARTDIV in 16 bits */
-		if (usartdiv < 16 || usartdiv > UINT16_MAX) {
+		bool valid = IN_RANGE(usartdiv, 16, UINT16_MAX);
+
+#ifdef USART_CR1_OVER8
+		uint32_t oversampling = LL_USART_OVERSAMPLING_16;
+
+		/*
+		 * Oversampling by 8 doubles the maximum baud rate to fCK / 8, at the cost of a
+		 * lower tolerance to clock deviations. Only use it if oversampling by 16 can not
+		 * reach the baud rate. usartdiv is rounded on some series, so the limit of
+		 * oversampling by 8 is checked against the exact ratio.
+		 */
+		if ((usartdiv < 16) && ((uint64_t)clock_rate >= ((uint64_t)baud_rate * 8U))) {
+			oversampling = LL_USART_OVERSAMPLING_8;
+			valid = true;
+		}
+#endif
+
+		if (!valid) {
 			LOG_ERR("Unable to set %s to %d", dev->name, baud_rate);
 			return -EINVAL;
 		}
 
 #ifdef USART_CR1_OVER8
-		LL_USART_SetOverSampling(usart,
-					 LL_USART_OVERSAMPLING_16);
+		LL_USART_SetOverSampling(usart, oversampling);
 #endif
 
 		LL_USART_SetBaudRate(usart,
@@ -368,7 +384,7 @@ static inline int uart_stm32_set_baudrate(const struct device *dev, uint32_t bau
 				     LL_USART_PRESCALER_DIV1,
 #endif
 #ifdef USART_CR1_OVER8
-				     LL_USART_OVERSAMPLING_16,
+				     oversampling,
 #endif
 				     baud_rate);
 		/* Check BRR is greater than or equal to 16d */
@@ -561,14 +577,14 @@ static inline uint32_t uart_stm32_cfg2ll_databits(enum uart_config_data_bits db,
 {
 	switch (db) {
 /* Some MCU's don't support 7B or 9B datawidth */
-#ifdef STM32_USART_DATAWIDTH_7_BIT
 	case UART_CFG_DATA_BITS_7:
+#ifdef STM32_USART_DATAWIDTH_7_BIT
 		if (p == UART_CFG_PARITY_NONE) {
 			return STM32_USART_DATAWIDTH_7_BIT;
-		} else {
-			return STM32_USART_DATAWIDTH_8_BIT;
 		}
 #endif	/* STM32_USART_DATAWIDTH_7_BIT */
+		/* 7 data bits + parity fit in an 8-bit word on every STM32 */
+		return STM32_USART_DATAWIDTH_8_BIT;
 #ifdef STM32_USART_DATAWIDTH_9_BIT
 	case UART_CFG_DATA_BITS_9:
 		return STM32_USART_DATAWIDTH_9_BIT;
@@ -1780,8 +1796,6 @@ void uart_stm32_dma_tx_cb(const struct device *dma_dev, void *user_data,
 
 static void uart_stm32_dma_replace_buffer(const struct device *dev)
 {
-	const struct uart_stm32_config *config = dev->config;
-	USART_TypeDef *usart = config->usart;
 	struct uart_stm32_data *data = dev->data;
 
 	/* Replace the buffer and reload the DMA */
@@ -1804,7 +1818,9 @@ static void uart_stm32_dma_replace_buffer(const struct device *dev)
 
 	dma_start(data->dma_rx.dma_dev, data->dma_rx.dma_channel);
 
-	LL_USART_ClearFlag_IDLE(usart);
+	/* Keep IDLE pending: it may be the only event left to report bytes
+	 * already received in the new buffer.
+	 */
 
 	/* Request next buffer */
 	async_evt_rx_buf_request(data);
@@ -2140,15 +2156,25 @@ static int uart_stm32_async_tx_abort(const struct device *dev)
 	}
 
 	(void)k_work_cancel_delayable(&data->dma_tx.timeout_work);
+
+	/*
+	 * Halt the DMA before reading the remaining length. Otherwise, data moved to the
+	 * USART between reading the length and stopping the DMA is sent but not reported.
+	 */
+#if DT_HAS_COMPAT_STATUS_OKAY(st_stm32u5_dma)
+	dma_suspend(data->dma_tx.dma_dev, data->dma_tx.dma_channel);
+#else
+	dma_stop(data->dma_tx.dma_dev, data->dma_tx.dma_channel);
+#endif
+
 	if (!dma_get_status(data->dma_tx.dma_dev,
 				data->dma_tx.dma_channel, &stat)) {
 		data->dma_tx.counter = tx_buffer_length - stat.pending_length;
 	}
 
 #if DT_HAS_COMPAT_STATUS_OKAY(st_stm32u5_dma)
-	dma_suspend(data->dma_tx.dma_dev, data->dma_tx.dma_channel);
-#endif
 	dma_stop(data->dma_tx.dma_dev, data->dma_tx.dma_channel);
+#endif
 	async_evt_tx_abort(data);
 
 	return 0;

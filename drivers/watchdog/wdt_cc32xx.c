@@ -184,13 +184,13 @@ static DEVICE_API(wdt, wdt_cc32xx_api) = {
 		.flags = 0,							 \
 	};									 \
 										 \
-	static struct wdt_cc32xx_cfg wdt_cc32xx_cfg_##index = {			 \
+	static const struct wdt_cc32xx_cfg wdt_cc32xx_cfg_##index = {		 \
 		.reg = (unsigned long)DT_INST_REG_ADDR(index),			 \
 		.irq_cfg_func = wdt_cc32xx_irq_cfg_##index,			 \
 	};									 \
 										 \
 	DEVICE_DT_INST_DEFINE(index,						 \
-			      &wdt_cc32xx_init, NULL,				 \
+			      wdt_cc32xx_init, NULL,				 \
 			      &wdt_cc32xx_data_##index, &wdt_cc32xx_cfg_##index, \
 			      POST_KERNEL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT,	 \
 			      &wdt_cc32xx_api);

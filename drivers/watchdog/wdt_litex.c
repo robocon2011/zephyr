@@ -7,14 +7,13 @@
 #define DT_DRV_COMPAT litex_watchdog
 
 #include <zephyr/kernel.h>
+#include <zephyr/drivers/misc/litex/litex_csr.h>
 #include <zephyr/drivers/watchdog.h>
 #include <zephyr/device.h>
 #include <zephyr/sys/clock.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_REGISTER(wdt_litex, CONFIG_WDT_LOG_LEVEL);
-
-#include <soc.h>
 
 struct wdt_litex_data {
 	wdt_callback_t callback;
@@ -223,7 +222,7 @@ static DEVICE_API(wdt, wdt_api) = {
 	static void wdt_litex_cfg_func_##n(void);                                                  \
                                                                                                    \
 	static struct wdt_litex_data wdt_litex_data##n;                                            \
-	static struct wdt_litex_config wdt_litex_config##n = {                                     \
+	static const struct wdt_litex_config wdt_litex_config##n = {                               \
 		.control_addr = DT_INST_REG_ADDR_BY_NAME(n, control),                              \
 		.cycles_addr = DT_INST_REG_ADDR_BY_NAME(n, cycles),                                \
 		.cycles_size = DT_INST_REG_SIZE_BY_NAME(n, cycles),                                \

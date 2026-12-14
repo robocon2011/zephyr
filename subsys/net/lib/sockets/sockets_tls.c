@@ -1077,7 +1077,7 @@ static int tls_session_save(const struct net_sockaddr *peer_addr,
 			/* Remember the oldest entry and reuse if needed. */
 			if (entry == NULL ||
 			    (entry->session != NULL &&
-			     entry->timestamp < client_cache[i].timestamp)) {
+			     entry->timestamp > client_cache[i].timestamp)) {
 				entry = &client_cache[i];
 			}
 		}
@@ -4966,8 +4966,13 @@ static int tls_poll_prepare_handshake(struct tls_context *ctx, const struct fd_o
  */
 static bool tls_poll_can_prepare_in_update(const struct fd_op_vtable *vtable)
 {
-	return IS_ENABLED(CONFIG_NET_NATIVE) &&
-	       (vtable == (const struct fd_op_vtable *)&sock_fd_op_vtable);
+#if defined(CONFIG_NET_NATIVE)
+	return vtable == (const struct fd_op_vtable *)&sock_fd_op_vtable;
+#else
+	ARG_UNUSED(vtable);
+
+	return false;
+#endif
 }
 
 static int tls_poll_update_handshake(struct tls_context *ctx, const struct fd_op_vtable *vtable,
